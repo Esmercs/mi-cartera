@@ -56,6 +56,6 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|icons|manifest.json|api/webhooks).*)',
+    '/((?!_next/static|_next/image|favicon.ico|icons|manifest.json|api/webhooks|api/keep-alive).*)',
   ],
 }
