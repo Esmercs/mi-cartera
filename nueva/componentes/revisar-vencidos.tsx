@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-import { cerrarVencidoAccion } from "@/app/acciones";
+import { startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { cerrarVencidoAccion, type Respuesta } from "@/app/acciones";
 import type { Pendiente } from "@/lib/datos/tipos";
 import { pesos } from "@/lib/dinero";
+import { mensajeDeError } from "@/lib/errores";
 import { dia } from "@/lib/fechas";
 import { Boton } from "./controles";
 import { Hoja } from "./hoja";
-import { useAccion } from "./usar-accion";
 
 const claveDe = (p: Pendiente) => `${p.tipo}-${p.id}-${p.cubre}`;
 
@@ -19,8 +19,14 @@ function leer(clave: string) {
   }
 }
 
-function Pregunta({ p, onListo }: { p: Pendiente; onListo: () => void }) {
-  const { correr, ocupado, error } = useAccion(cerrarVencidoAccion);
+interface Props {
+  p: Pendiente;
+  error?: string;
+  onPagado: () => void;
+  onPendiente: () => void;
+}
+
+function Pregunta({ p, error, onPagado, onPendiente }: Props) {
   return (
     <li className="py-4">
       <p className="flex justify-between gap-3 text-lg font-medium">
@@ -31,16 +37,10 @@ function Pregunta({ p, onListo }: { p: Pendiente; onListo: () => void }) {
         {p.tarjeta ? `${p.tarjeta}, vencía` : "Vencía"} el {dia(p.vence)}
       </p>
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <Boton
-          variante="borde"
-          className="px-2"
-          ocupado={ocupado}
-          aria-label={`${p.concepto}: ya lo había pagado`}
-          onClick={() => correr({ tipo: p.tipo, id: p.id, cubre: p.cubre }, (r) => r.ok && onListo())}
-        >
+        <Boton variante="borde" className="px-2" aria-label={`${p.concepto}: ya lo había pagado`} onClick={onPagado}>
           Ya lo había pagado
         </Boton>
-        <Boton variante="borde" className="px-2" aria-label={`${p.concepto}: sigue pendiente`} onClick={onListo}>
+        <Boton variante="borde" className="px-2" aria-label={`${p.concepto}: sigue pendiente`} onClick={onPendiente}>
           Sigue pendiente
         </Boton>
       </div>
@@ -53,21 +53,52 @@ function Pregunta({ p, onListo }: { p: Pendiente; onListo: () => void }) {
   );
 }
 
-/** La primera vez en este teléfono pregunta por lo que quedó sin marcar de antes. */
+/**
+ * La primera vez en este teléfono pregunta por lo que quedó sin marcar de antes. Puede ser una lista
+ * larga: cada respuesta se quita al tocarla y se guarda por detrás. Si no se pudo guardar, vuelve.
+ */
 export function RevisarVencidos({ yo, vencidos }: { yo: string; vencidos: Pendiente[] }) {
   const clave = `nq-vencidos-${yo}`;
   // En el servidor no se sabe; ahí se da por respondido y no se pinta nada.
   const yaRespondio = useSyncExternalStore(() => () => {}, () => leer(clave), () => true);
   const [respondidos, setRespondidos] = useState<string[]>([]);
+  const [errores, setErrores] = useState<Record<string, string>>({});
+  const [guardando, setGuardando] = useState(0);
   const [cerrada, setCerrada] = useState(false);
+  // El mismo identificador al repetir: si sí se había guardado, no se duplica.
+  const ops = useRef(new Map<string, string>());
 
   const quedan = vencidos.filter((p) => !respondidos.includes(claveDe(p)));
-  if (yaRespondio || cerrada || !quedan.length) return null;
+  const termino = respondidos.length > 0 && !quedan.length && !guardando;
+  useEffect(() => {
+    if (termino) localStorage.setItem(clave, "si");
+  }, [termino, clave]);
 
-  function listo(p: Pendiente) {
-    if (quedan.length === 1) localStorage.setItem(clave, "si");
-    setRespondidos((r) => [...r, claveDe(p)]);
+  const responder = (k: string) => setRespondidos((r) => [...r, k]);
+
+  function cerrar(p: Pendiente) {
+    const k = claveDe(p);
+    const op = ops.current.get(k) ?? crypto.randomUUID();
+    ops.current.set(k, op);
+    responder(k);
+    setGuardando((n) => n + 1);
+    startTransition(async () => {
+      let r: Respuesta;
+      try {
+        r = await cerrarVencidoAccion(op, { tipo: p.tipo, id: p.id, cubre: p.cubre });
+      } catch (e) {
+        r = { ok: false, mensaje: mensajeDeError(e) };
+      }
+      setGuardando((n) => n - 1);
+      if (r.ok) return;
+      const { mensaje } = r;
+      setErrores((e) => ({ ...e, [k]: mensaje }));
+      setRespondidos((x) => x.filter((y) => y !== k));
+      setCerrada(false);
+    });
   }
+
+  if (yaRespondio || cerrada || !quedan.length) return null;
   return (
     <Hoja titulo="¿Esto ya lo habías pagado?" onCerrar={() => setCerrada(true)}>
       <p className="text-suave">
@@ -75,7 +106,13 @@ export function RevisarVencidos({ yo, vencidos }: { yo: string; vencidos: Pendie
       </p>
       <ul className="mt-2 divide-y divide-linea">
         {quedan.map((p) => (
-          <Pregunta key={claveDe(p)} p={p} onListo={() => listo(p)} />
+          <Pregunta
+            key={claveDe(p)}
+            p={p}
+            error={errores[claveDe(p)]}
+            onPagado={() => cerrar(p)}
+            onPendiente={() => responder(claveDe(p))}
+          />
         ))}
       </ul>
     </Hoja>

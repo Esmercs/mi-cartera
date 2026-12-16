@@ -2,6 +2,7 @@
 --
 -- Repite las reglas de acceso y los permisos de las migraciones 034 y 035. No toca los datos. Se puede correr
 -- más de una vez. No es una migración: solo se corre a mano, si hace falta.
+-- Después hay que correr migrations/036_reglas_rapidas.sql; sin ella la app funciona, pero muy lenta.
 
 BEGIN;
 

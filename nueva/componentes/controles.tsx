@@ -1,3 +1,4 @@
+import { LoaderCircle } from "lucide-react";
 import { useId, type ComponentProps } from "react";
 
 const VARIANTES = {
@@ -10,6 +11,7 @@ export function Boton({
   variante = "lleno",
   ocupado = false,
   className = "",
+  children,
   ...resto
 }: ComponentProps<"button"> & { variante?: keyof typeof VARIANTES; ocupado?: boolean }) {
   return (
@@ -19,7 +21,10 @@ export function Boton({
       aria-disabled={ocupado || undefined}
       className={`min-h-12 cursor-pointer rounded-xl px-5 text-center active:opacity-80 aria-disabled:opacity-70 ${VARIANTES[variante]} ${className}`}
       {...resto}
-    />
+    >
+      {ocupado && <LoaderCircle aria-hidden className="mr-2 inline size-5 align-[-0.25em] motion-safe:animate-spin" />}
+      {children}
+    </button>
   );
 }
 

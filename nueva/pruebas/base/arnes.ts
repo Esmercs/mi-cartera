@@ -36,6 +36,18 @@ export interface Base {
   cerrar(): Promise<void>;
 }
 
+/** Las reglas de acceso de una base, sin el "pregúntalo una sola vez" de la 036: lo que de verdad dicen. */
+export async function reglas(b: Pick<Base, "admin">): Promise<Record<string, string | null>[]> {
+  const sin = (columna: string) =>
+    `regexp_replace(replace(${columna}, 'nq.lo_veo(owner_id, ownership)',
+       '(is_approved() AND ((owner_id = auth.uid()) OR (ownership = ANY (ARRAY[''shared''::text, nq.yo()]))))'),
+       '[(] SELECT ([a-z_.]+[(][)]) AS [a-z_]+[)]', '\\1', 'g') as ${columna}`;
+  return b.admin(
+    `select tablename, policyname, permissive, cmd, roles::text, ${sin("qual")}, ${sin("with_check")}
+       from pg_policies where schemaname in ('public', 'storage') order by 1, 2`,
+  );
+}
+
 const SERVIDOR = "postgres://localhost:5432";
 const HOY = "2026-12-16";
 const CANDADO = 734_034;

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, test } from "vitest";
 import type { Movimiento, Opciones, Registro, Resultado } from "@/lib/datos/tipos";
-import { crearBase, ids, type Base, type Persona } from "./arnes";
+import { crearBase, ids, type Base, type Persona, reglas } from "./arnes";
 import { acciones, DIC, ENE } from "./ayudas";
 import { registro } from "./casos";
 
@@ -140,11 +140,11 @@ describe("regresar", () => {
       `select p.oid::regprocedure::text as f, array(select a::text from unnest(p.proacl) a order by 1) as quien from pg_proc p
         where p.pronamespace in ('public'::regnamespace, 'nq'::regnamespace) order by 1`,
     );
-  const politicas = (base: Base) =>
-    base.admin(
-      `select tablename, policyname, cmd, roles::text, qual, with_check from pg_policies where schemaname = 'public'
-         and tablename not in ('projections', 'app_operations', 'app_config') order by 1, 2`,
-    );
+  const rapidas = readFileSync(new URL("../../../supabase/migrations/036_reglas_rapidas.sql", import.meta.url), "utf8");
+  const NUEVAS = ["projections", "app_operations", "app_config"];
+  const politicas = async (base: Base) => (await reglas(base)).filter((r) => !NUEVAS.includes(r.tablename!));
+  const alPieDeLaLetra = (base: Base) =>
+    base.admin("select tablename, policyname, cmd, roles::text, qual, with_check from pg_policies where schemaname = 'public' order by 1, 2");
 
   test("deja las reglas de acceso como estaban y conserva los datos", async () => {
     await registrar(registro());
@@ -162,12 +162,14 @@ describe("regresar", () => {
   });
 
   test("y se puede volver a encender, igual que estaba", async () => {
-    const antes = { politicas: await politicas(b), permisos: await permisos(b) };
+    const antes = { politicas: await alPieDeLaLetra(b), permisos: await permisos(b) };
     await b.admin(regresar);
     expect(await permisos(b)).not.toEqual(antes.permisos);
-    await b.admin(encender);
-    await b.admin(encender);
-    expect({ politicas: await politicas(b), permisos: await permisos(b) }).toEqual(antes);
+    for (let i = 0; i < 2; i++) {
+      await b.admin(encender);
+      await b.admin(rapidas);
+    }
+    expect({ politicas: await alPieDeLaLetra(b), permisos: await permisos(b) }).toEqual(antes);
     await registrar(registro());
     expect((await ver("ale")).es_actual).toBe(true);
     expect(await b.como("lalo", "select id from recurring_expenses where id = $1", [ids.secreto])).toEqual([]);

@@ -1,6 +1,6 @@
 // Ensaya la publicación en una copia local de los datos de verdad, antes de tocar la base real:
 //   node pruebas/ensayo.ts <respaldo.json>
-// Restaura el respaldo (supabase/respaldo.sql), aplica las migraciones 034 y 035, revisa que las
+// Restaura el respaldo (supabase/respaldo.sql), aplica las migraciones 034 a 036, revisa que las
 // cuentas no cambien, y prueba el regreso. La copia se borra siempre al terminar.
 //
 // Solo dice qué coincide y qué no: nunca montos, conceptos ni nombres.
@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import pg from "pg";
 import type { Credito, Quincena, Tarjeta } from "../lib/datos/tipos";
 import { finDeQuincena, hoyEnMexico, inicioDeQuincena, moverQuincena, sumarMeses } from "../lib/fechas.ts";
-import { crearBase } from "./base/arnes.ts";
+import { crearBase, reglas as leerReglas } from "./base/arnes.ts";
 
 const SQL = new URL("../../supabase/", import.meta.url);
 const leer = (archivo: string) => readFileSync(new URL(archivo, SQL), "utf8");
@@ -132,7 +132,6 @@ const cuentasViejas = (id: string): Promise<Cuentas> =>
     const redondas = (filas: { id: string; n: number }[]) => filas.map((f) => ({ id: f.id, n: centavos(f.n) }));
     return { neto, saldos: redondas((await c.query(SALDOS)).rows), creditos: redondas((await c.query(CREDITOS)).rows) };
   });
-const REGLAS = "select tablename, policyname, cmd, roles::text, qual, with_check from pg_policies where schemaname in ('public', 'storage') order by 1, 2";
 const leerCopia = async () => decodificar(await admin<{ tabla: string; filas: string }>(leer("respaldo.sql")));
 const retrato = async () => (await leerCopia()).tablas;
 
@@ -176,10 +175,10 @@ try {
   revisar(personas.length === 2, "Están las dos personas");
   const quien = (i: number) => `persona ${i + 1}`;
   const antes = await Promise.all(personas.map((p) => cuentasViejas(p.id)));
-  const reglasAntes = (await admin(REGLAS)) as unknown[];
+  const reglasAntes = await leerReglas({ admin });
 
   // 2. Aplicar, como lo hará la publicación.
-  for (const m of ["034_app_nueva.sql", "035_app_nueva_completa.sql"]) {
+  for (const m of ["034_app_nueva.sql", "035_app_nueva_completa.sql", "036_reglas_rapidas.sql"]) {
     const t = Date.now();
     await como(null, (c) => c.query(leer(`migrations/${m}`)));
     revisar(true, `Se aplicó ${m} en ${((Date.now() - t) / 1000).toFixed(1)} s`);
@@ -270,11 +269,11 @@ try {
   const viejasAntesDeRegresar = await Promise.all(personas.map((p) => cuentasViejas(p.id)));
   await pool.query(leer("regresar-034.sql"));
   revisar(igual(await retrato(), conservado), "Regresar no borra nada");
-  const reglasDespues = ((await admin(REGLAS)) as { tablename: string; policyname: string }[]).filter((r) =>
-    (reglasAntes as typeof r[]).some((a) => a.tablename === r.tablename),
+  const reglasDespues = (await leerReglas({ admin })).filter((r) =>
+    reglasAntes.some((a) => a.tablename === r.tablename),
   );
   revisar(
-    (reglasAntes as { tablename: string; policyname: string }[]).every((a) => reglasDespues.some((r) => igual(r, a))),
+    reglasAntes.every((a) => reglasDespues.some((r) => igual(r, a))),
     "Regresar deja las reglas de acceso como estaban",
   );
   revisar(igual(await Promise.all(personas.map((p) => cuentasViejas(p.id))), viejasAntesDeRegresar), "Después de regresar, la app actual sigue dando las mismas cuentas");

@@ -236,6 +236,58 @@ test("la primera vez pregunta por los vencidos y no vuelve a preguntar", async (
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test.describe("los vencidos, con el servidor lento o sin conexión", () => {
+  const YA = { name: /ya lo había pagado$/ };
+  test.beforeEach(async ({ b, hacer, entrarComo }) => {
+    await b.hoy("2026-12-01");
+    for (const concepto of ["Tenis", "Libro", "Lentes"]) {
+      await hacer.registrar(compra({ concepto, monto: 100, fecha_pago: "2026-12-05" }));
+    }
+    await b.hoy("2026-12-16");
+    await entrarComo("lalo");
+  });
+  const cerrados = (b: { admin: <T>(sql: string) => Promise<T[]> }) =>
+    b.admin<{ n: number }>("select count(*)::int as n from app_operations where kind = 'cerrar_vencido'").then(([r]) => r.n);
+
+  test("el toque se nota al instante y se puede seguir con los demás", async ({ page, b }) => {
+    await page.goto("/");
+    await page.route("**/*", async (r) => {
+      if (r.request().method() === "POST") await new Promise((listo) => setTimeout(listo, 1_500));
+      await r.continue();
+    });
+    const hoja = page.getByRole("dialog", { name: "¿Esto ya lo habías pagado?" });
+    for (const quedan of [2, 1]) {
+      await hoja.getByRole("button", YA).first().click();
+      await expect(hoja.getByRole("button", YA)).toHaveCount(quedan, { timeout: 500 });
+    }
+    await hoja.getByRole("button", YA).click();
+    await expect(hoja).toHaveCount(0, { timeout: 500 });
+    expect(await cerrados(b)).toBeLessThan(3);
+
+    await expect.poll(() => cerrados(b), { timeout: 15_000 }).toBe(3);
+    await expect(falta(page)).not.toContainText("BBVA");
+    await page.reload();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("si no se pudo guardar, vuelve con el aviso y se puede repetir", async ({ page, b }) => {
+    await page.goto("/");
+    let fallar = true;
+    await page.route("**/*", (r) => (fallar && r.request().method() === "POST" ? r.abort() : r.continue()));
+    const hoja = page.getByRole("dialog", { name: "¿Esto ya lo habías pagado?" });
+    const tenis = hoja.getByRole("listitem").filter({ hasText: "Tenis" });
+    await tenis.getByRole("button", YA).click();
+    await expect(tenis.getByRole("alert")).toContainText("conexión");
+    expect(await cerrados(b)).toBe(0);
+
+    fallar = false;
+    await tenis.getByRole("button", YA).click();
+    await expect(tenis).toHaveCount(0);
+    await expect.poll(() => cerrados(b)).toBe(1);
+    await expect(hoja.getByRole("button", YA)).toHaveCount(2);
+  });
+});
+
 test("algo vencido se puede cerrar después desde su detalle", async ({ page, b, hacer, entrarComo, context }) => {
   await context.addInitScript(() => localStorage.setItem("nq-vencidos-lalo", "si"));
   await b.hoy("2026-12-01");
