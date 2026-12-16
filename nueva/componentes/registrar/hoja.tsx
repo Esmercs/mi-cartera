@@ -174,7 +174,7 @@ export function HojaRegistro({ opciones: o, inicial, corrige, onCerrar }: Props)
             onChange={(e) => cambiar({ concepto: e.target.value })}
           />
           {sugeridos.length > 0 && (
-            <div className="-mx-5 mt-2 flex gap-2 overflow-x-auto px-5 pb-1">
+            <div className="-mx-5 mt-2 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
               {sugeridos.map((c) => (
                 <button
                   key={c.concepto}
