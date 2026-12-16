@@ -436,8 +436,8 @@ Donde esta sección contradiga a las anteriores, manda esta.
   confirma quien la recibe. No baja lo libre de quien la debe, porque ese dinero no era suyo; al confirmarla, le sube a
   quien la recibe. Cada deuda que viene de un fijo o crédito guarda de cuál y de qué quincena (`item_id`,
   `covers_period_date`), y por eso solo se apunta la diferencia.
-- **Cambiar el precio o el día** de algo que se repite no cambia lo que ya se pagó o se dio.
-- **Cambiar de quién es o quién lo paga** cierra el anterior, con su historia, y empieza uno nuevo desde la primera quincena
+- **Cambiar el precio** de algo que se repite no cambia lo que ya se pagó o se dio.
+- **Cambiar de quién es, quién lo paga o qué día toca** algo de los dos cierra el anterior, con su historia, y empieza uno nuevo desde la primera quincena
   sin pagar. Si hay un pago a medias, vencido o adelantado, primero hay que terminarlo o deshacerlo.
 - **Quitar una compra** deja a la otra persona debiendo su parte de lo que sí se pagó. Si ya había dado más, se le devuelve.
 - **Deshacer** no se permite si algo posterior cuenta con ese movimiento; dice cuál deshacer primero. Si lo hizo la otra

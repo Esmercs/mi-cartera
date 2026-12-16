@@ -17,7 +17,7 @@ const MENSAJES: Record<string, string> = {
   NQ_CON_PAGOS: "Ya tiene pagos, así que el total no se puede cambiar.",
   NQ_CON_ABONOS: "La otra persona ya abonó aquí. Primero tiene que quitar sus abonos.",
   NQ_A_MEDIAS:
-    "Tiene un pago a medias, vencido o adelantado. Termínalo o deshazlo antes de cambiar de quién es o quién lo paga.",
+    "Tiene un pago a medias, vencido o adelantado. Termínalo o deshazlo antes de hacer ese cambio.",
   NQ_LO_PAGA_OTRO: "Solo quien lo paga lo puede cambiar.",
   NQ_TASA: "Revisa la tasa.",
   NQ_ULTIMOS: "Los últimos números de la tarjeta son 4.",

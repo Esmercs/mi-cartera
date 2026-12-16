@@ -1415,6 +1415,7 @@ LANGUAGE plpgsql SET search_path = public AS $$
 DECLARE
   efectos jsonb := '[]';
   actual  date := nq.quincena_actual();
+  primera date := (SELECT valor FROM app_config WHERE clave = 'primera_quincena');
   i       record;
   x       record;
   costo   numeric;        -- NULL: no hay nada que asentar
@@ -1436,7 +1437,8 @@ BEGIN
             UNION SELECT fin FROM pagos UNION SELECT fin FROM dados) t(fin)
       LEFT JOIN pagos p ON p.fin = t.fin
       LEFT JOIN dados l ON l.fin = t.fin
-     WHERE t.fin >= LEAST(actual, (SELECT valor::date FROM app_config WHERE clave = 'primera_quincena'))
+     -- La quincena en que se estrenó la app es la de antes de la primera: ahí cuenta lo que sí se pagó.
+     WHERE t.fin >= LEAST(actual, quincena_end(nq.inicio(primera) - 1))
      ORDER BY t.fin
   LOOP
     costo := CASE

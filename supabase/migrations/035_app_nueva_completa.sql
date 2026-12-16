@@ -28,7 +28,7 @@ CREATE FUNCTION nq.quien_paga(de_quien text, paga text) RETURNS text LANGUAGE sq
               WHEN paga = nq.yo() THEN 'yo' ELSE 'otro' END
 $$;
 
--- Cambiar de quién es algo o quién lo paga vale desde la primera quincena que nadie ha pagado: lo anterior se
+-- Cambiar de quién es algo, quién lo paga o qué días toca vale desde la primera quincena que nadie ha pagado: lo anterior se
 -- queda como estaba. Dice desde cuándo, o no deja si hay algo a medias, vencido o adelantado.
 CREATE FUNCTION nq.desde_cuando(p_tipo text, p_id uuid, p_de text, p_paga text, p_por_mes boolean) RETURNS timestamptz
 LANGUAGE plpgsql STABLE SET search_path = public AS $$
@@ -483,7 +483,8 @@ DECLARE
   efectos jsonb := '[]';
   pago    uuid;
   viejo   jsonb;
-  igual   boolean;
+  mismos  boolean;
+  nuevo   numeric;
 BEGIN
   IF previo IS NOT NULL THEN RETURN previo; END IF;
   SELECT * INTO r FROM recurring_expenses WHERE id = (p_datos ->> 'id')::uuid AND is_active FOR UPDATE;
@@ -491,9 +492,14 @@ BEGIN
   IF nq.quien_paga(r.ownership, r.paid_by) = 'otro' THEN RAISE EXCEPTION 'NQ_LO_PAGA_OTRO'; END IF;
   fila := nq.fila_fijo(p_datos, r);
 
+  mismos := CASE WHEN nq.mensual(r.interval_type)
+    THEN nq.mensual(fila ->> 'interval_type') AND COALESCE(r.payment_day, 0) = (fila ->> 'payment_day')::int
+    ELSE r.interval_type = fila ->> 'interval_type' END;
   IF (r.ownership, nq.quien_paga(r.ownership, r.paid_by)) IS DISTINCT FROM
-     (fila ->> 'ownership', nq.quien_paga(fila ->> 'ownership', fila ->> 'paid_by')) THEN
-    -- Es otro trato: el anterior se queda con su historia, que la otra persona sigue viendo, y empieza uno nuevo.
+     (fila ->> 'ownership', nq.quien_paga(fila ->> 'ownership', fila ->> 'paid_by'))
+     OR (r.ownership = 'shared' AND NOT mismos) THEN
+    -- De los dos, cambiar de quién es, quién lo paga o qué días toca es otro trato: el anterior se queda con su
+    -- historia, que la otra persona sigue viendo, y empieza uno nuevo.
     fila := to_jsonb(r) - 'id' || fila
       || jsonb_build_object('created_at', nq.desde_cuando('fijo', r.id, r.ownership, r.paid_by, nq.mensual(r.interval_type)));
     RETURN nq.concluir(p_op, 'Cambiaste ' || (fila ->> 'concept'), (fila ->> 'total_amount')::numeric,
@@ -501,12 +507,11 @@ BEGIN
         || nq.actualizar('recurring_expenses', r.id, '{"is_active": false}'));
   END IF;
 
-  -- ¿Sigue tocando en las mismas quincenas?
-  igual := CASE WHEN nq.mensual(r.interval_type)
-    THEN nq.mensual(fila ->> 'interval_type') AND COALESCE(r.payment_day, 0) = (fila ->> 'payment_day')::int
-    ELSE r.interval_type = fila ->> 'interval_type' AND r.next_payment_date = (fila ->> 'next_payment_date')::date END;
-  IF NOT igual OR r.total_amount <> (fila ->> 'total_amount')::numeric THEN
-    efectos := efectos || nq.asentar('fijo', r.id, CASE WHEN igual THEN (fila ->> 'total_amount')::numeric END);
+  nuevo := (fila ->> 'total_amount')::numeric;
+  IF NOT nq.mensual(r.interval_type) AND r.next_payment_date <> (fila ->> 'next_payment_date')::date THEN
+    efectos := efectos || nq.asentar('fijo', r.id, NULL);
+  ELSIF r.total_amount <> nuevo THEN
+    efectos := efectos || nq.asentar('fijo', r.id, nuevo);
   END IF;
 
   -- Los pagos hechos antes de esta app se reconocen por concepto y tarjeta: cambian con él.

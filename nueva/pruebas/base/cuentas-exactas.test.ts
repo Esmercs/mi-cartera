@@ -255,6 +255,14 @@ describe("créditos de los dos", () => {
     expect(await b.foto()).toEqual(antes);
   });
 
+  test("liquidarlo no borra lo que se debe de la quincena en que se estrenó la app", async () => {
+    await credito("shared", "lalo", 2000);
+    await pagarEsto("Carro");
+    await b.hoy("2027-01-20");
+    await pagarEsto("Carro", { fin: ENE30 });
+    expect((await cuentas("Carro", ENE30)).map((x) => x[1])).toEqual([240, 240]);
+  });
+
   test("si quien lo paga todavía no pagaba esta quincena, nadie se la debe", async () => {
     const id = await credito("shared", "lalo", 5000);
     await cambiar("abonar_credito", { id, monto: 5000 }, "ale");
@@ -296,7 +304,31 @@ describe("cambiar el precio de algo que se repite", () => {
   });
 });
 
-describe("cambiar de quién es o quién lo paga", () => {
+describe("cambiar de quién es, quién lo paga o qué día toca", () => {
+  test("el día, cuando ya se pagó y la otra persona ya dio su parte: no se le devuelve", async () => {
+    await pagarEsto("Renta");
+    await saldar("Renta");
+    const antes = await b.foto();
+    const { op } = await renta({ dia_pago: 30 });
+    expect(await cuentas("Devolución de Renta")).toEqual([]);
+    expect((await ver("lalo", ENE)).pendientes.filter((p) => p.concepto === "Renta")).toHaveLength(1);
+    await cambiar("quitar", { que: "fijo", id: (await b.rpc<{ id: string; concepto: string }[]>("lalo", "fijos")).find((f) => f.concepto === "Renta")!.id });
+    expect(await cuentas("Devolución de Renta")).toEqual([]);
+    expect([await puso("lalo"), await puso("ale")]).toEqual([4560, 1440]);
+    await expect(deshacer(op)).rejects.toThrow(/^NQ_DEPENDE:Quitaste Renta$/);
+    await b.rpc("lalo", "deshacer", { p_op: (await b.admin<{ id: string }>("select id from app_operations where summary = 'Quitaste Renta'"))[0].id });
+    await deshacer(op);
+    expect(await b.foto()).toEqual(antes);
+  });
+
+  test("el día, cuando ya se pagó: después se quita con un pago a medias del día nuevo", async () => {
+    await pagarEsto("Renta");
+    await renta({ dia_pago: 30 });
+    await pagarEsto("Renta", { monto: 3000, falta: true, fin: ENE });
+    await cambiar("quitar", { que: "fijo", id: (await b.rpc<{ id: string; concepto: string }[]>("lalo", "fijos")).find((f) => f.concepto === "Renta")!.id });
+    expect((await cuentas("Renta", ENE)).map((x) => x[1]).sort()).toEqual([1440, 720]);
+  });
+
   test("de los dos a mío: la otra persona conserva lo que ya dio", async () => {
     await pagarEsto("Renta");
     await saldar("Renta");
