@@ -43,3 +43,37 @@ export async function payInstallment(
   })
   return true
 }
+
+// La última cuota que se marcó como pagada: la que se deshace si fue un error.
+// Manda la fecha en que se marcó, no el número — desde Inicio se pueden pagar
+// fuera de orden. Las migradas comparten fecha (o no tienen): ahí desempata el número.
+export function lastPaidInstallment<T extends { number: number; is_paid: boolean; paid_at: string | null }>(
+  installments: T[],
+): T | null {
+  return installments
+    .filter(i => i.is_paid)
+    .sort((a, b) => (b.paid_at ?? '').localeCompare(a.paid_at ?? '') || b.number - a.number)[0] ?? null
+}
+
+// Inverso de pagar una cuota: vuelve a pendiente. Su quincena no cambió al pagarla,
+// así que reaparece donde estaba. Si se pagó desde Inicio, también quita ese pago de
+// la quincena; si no, quedaría contado como pagado y pendiente a la vez.
+//   'ok'           → deshecho
+//   'blocked'      → no se tocó nada (RLS regresa 0 filas, o ya estaba deshecha)
+//   'payment-left' → la cuota volvió a pendiente, pero el pago de Inicio sigue ahí
+export async function undoInstallment(
+  supabase: SupabaseClient,
+  installmentId: string,
+): Promise<'ok' | 'blocked' | 'payment-left'> {
+  const { data } = await supabase
+    .from('card_expense_installments')
+    .update({ is_paid: false, paid_at: null })
+    .eq('id', installmentId)
+    .eq('is_paid', true)
+    .select('id')
+  if (!data?.length) return 'blocked'
+
+  const { error } = await supabase
+    .from('period_payments').delete().eq('installment_id', installmentId)
+  return error ? 'payment-left' : 'ok'
+}
