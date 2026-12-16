@@ -69,6 +69,7 @@ describe("quincena: lo que toca pagar", () => {
       card_id: null,
       tarjeta: null,
       tarjeta_credito: false,
+      variable: true,
       cuota: null,
       cuotas: null,
     });
@@ -128,6 +129,7 @@ describe("quincena: lo que toca pagar", () => {
       card_id: ids.bbva,
       tarjeta: "BBVA",
       tarjeta_credito: true,
+      variable: false,
       cuota: null,
       cuotas: null,
     });
@@ -195,7 +197,7 @@ describe("quincena: fijos que cobra la tarjeta", () => {
     expect((await ver("lalo")).pendientes.filter((p) => p.concepto === "Renta")).toMatchObject([{ tipo: "fijo" }]);
     await b.rpc("lalo", "preparar_quincena");
     expect((await ver("lalo")).pendientes.filter((p) => p.concepto === "Renta")).toMatchObject([
-      { tipo: "cuota", monto: 6000, mi_parte: 4560, parte_otro: 1440 },
+      { tipo: "cuota", monto: 6000, mi_parte: 4560, parte_otro: 1440, variable: true },
     ]);
     // Ale lo sigue debiendo una vez.
     expect(cuentas(await ver("ale")).Renta).toEqual([1440, "otro"]);

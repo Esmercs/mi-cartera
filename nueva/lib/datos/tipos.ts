@@ -63,6 +63,8 @@ export interface Pendiente {
   card_id: string | null;
   tarjeta: string | null;
   tarjeta_credito: boolean;
+  /** Puede llegar por otra cantidad: un fijo, su cargo en la tarjeta o algo de más adelante. */
+  variable: boolean;
   /** De una compra a meses: "3 de 12". */
   cuota: number | null;
   cuotas: number | null;

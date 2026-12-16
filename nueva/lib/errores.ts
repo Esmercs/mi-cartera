@@ -1,0 +1,29 @@
+const SIN_CONEXION = "No hay conexión. No se guardó; lo que escribiste sigue aquí.";
+const GENERAL = "No se guardó. Vuelve a intentar en unos minutos.";
+
+// Los que lanza la base (supabase/migrations/034_app_nueva.sql).
+const MENSAJES: Record<string, string> = {
+  NQ_YA_PAGADO: "Eso ya estaba pagado. Actualicé la lista.",
+  NQ_CAMBIO: "Las cuentas cambiaron mientras las veías. Revísalas y vuelve a intentar.",
+  NQ_NO_TE_TOCA: "Solo quien recibe el dinero puede marcarlo.",
+  NQ_TARJETA: "Esa tarjeta no sirve para este gasto. Elige otra.",
+  NQ_MONTO: "Revisa el monto.",
+  NQ_CONCEPTO: "Escribe en qué fue.",
+  NQ_MESES: "Escribe de 2 a 60 meses.",
+  NQ_FECHA: "Revisa la fecha.",
+  NQ_COMBINACION: "Esa combinación no se puede guardar. Revisa lo que elegiste.",
+  NQ_NO_EXISTE: "Eso ya no está. Actualicé la lista.",
+  NQ_SIN_ACCESO: "Tu cuenta todavía no tiene acceso.",
+};
+
+export function mensajeDeError(e: unknown): string {
+  const texto = typeof e === "object" && e && "message" in e ? String(e.message) : "";
+  const dep = texto.match(/^NQ_DEPENDE:(.*)$/);
+  if (dep) {
+    return dep[1]
+      ? `Primero deshaz este movimiento: ${dep[1]}.`
+      : "Esto cambió después por otro lado y ya no se puede deshacer desde aquí.";
+  }
+  if (e instanceof TypeError && /fetch|network|load failed/i.test(texto)) return SIN_CONEXION;
+  return MENSAJES[texto] ?? GENERAL;
+}

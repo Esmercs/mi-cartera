@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import type { Movimiento, Opciones, Registro, Resultado } from "@/lib/datos/tipos";
 import { crearBase, ids, type Base, type Persona } from "./arnes";
 import { acciones, DIC, ENE } from "./ayudas";
-import { BBVA, registro } from "./casos";
+import { registro } from "./casos";
 
 let b: Base;
 const { ver, registrar, pagarEsto, confirmar, deshacer } = acciones(() => b);

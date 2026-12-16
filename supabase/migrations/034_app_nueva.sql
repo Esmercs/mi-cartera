@@ -726,7 +726,7 @@ $$;
 CREATE FUNCTION nq.pendientes(p_fin date)
 RETURNS TABLE (tipo text, id uuid, concepto text, cubre date, vence date, vencido boolean,
                monto numeric, mi_parte numeric, parte_otro numeric,
-               card_id uuid, tarjeta text, tarjeta_credito boolean, cuota int, cuotas int)
+               card_id uuid, tarjeta text, tarjeta_credito boolean, variable boolean, cuota int, cuotas int)
 LANGUAGE sql STABLE SET search_path = public AS $$
   WITH desde AS (
     SELECT CASE WHEN p_fin = nq.quincena_actual() THEN '-infinity'::date ELSE nq.inicio(p_fin) END AS dia
@@ -766,6 +766,7 @@ LANGUAGE sql STABLE SET search_path = public AS $$
                 WHEN r.ownership = 'shared' THEN nq.parte(i.amount, nq.yo())
                 ELSE i.amount END AS mio,
            COALESCE(pago.suma, 0) AS pagado, COALESCE(pago.cerrado, FALSE) AS cerrado, NULL::numeric AS tope,
+           r.id IS NOT NULL AS variable,
            CASE WHEN e.months > 1 THEN i.number END AS cuota, CASE WHEN e.months > 1 THEN e.months END AS cuotas
       FROM desde, card_expense_installments i
       JOIN card_expenses e ON e.id = i.expense_id
@@ -776,7 +777,7 @@ LANGUAGE sql STABLE SET search_path = public AS $$
        AND i.due_period_date BETWEEN desde.dia AND p_fin
     UNION ALL
     SELECT t.tipo, t.id, t.concepto, t.cubre, t.vence, t.card_id, t.total, t.mio, pago.suma, pago.cerrado,
-           CASE t.tipo WHEN 'credito' THEN nq.saldo_credito(t.id) END, NULL, NULL
+           CASE t.tipo WHEN 'credito' THEN nq.saldo_credito(t.id) END, TRUE, NULL, NULL
       FROM repetidos t
       CROSS JOIN LATERAL nq.pagado_de(t.tipo, t.id, t.concepto, t.card_id, t.cubre) pago
      WHERE t.tipo <> 'fijo' OR NOT EXISTS (
@@ -784,7 +785,7 @@ LANGUAGE sql STABLE SET search_path = public AS $$
         WHERE e.owner_id = auth.uid() AND e.source_id = t.id AND e.source LIKE 'recurring-%' AND i.due_period_date = t.cubre)
     UNION ALL
     SELECT 'futuro', p.id, p.concept, quincena_end(p.projected_date), p.projected_date, p.card_id, p.amount, p.amount,
-           0, FALSE, NULL, NULL, NULL
+           0, FALSE, NULL, TRUE, NULL, NULL
       FROM desde, projections p
      WHERE p.owner_id = auth.uid() AND NOT p.is_paid AND p.projected_date BETWEEN desde.dia AND p_fin
   ),
@@ -802,7 +803,7 @@ LANGUAGE sql STABLE SET search_path = public AS $$
       FROM resta r
   )
   SELECT f.tipo, f.id, f.concepto, f.cubre, f.vence, f.cubre < p_fin, f.sale, f.mia, f.sale - f.mia,
-         f.card_id, c.name, COALESCE(c.card_type = 'credit', FALSE), f.cuota, f.cuotas
+         f.card_id, c.name, COALESCE(c.card_type = 'credit', FALSE), f.variable, f.cuota, f.cuotas
     FROM final f LEFT JOIN cards c ON c.id = f.card_id
 $$;
 
