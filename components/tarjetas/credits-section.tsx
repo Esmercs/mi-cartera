@@ -2,26 +2,48 @@ import { format, addMonths } from 'date-fns'
 import { formatMXN } from '@/lib/utils/currency'
 import { projectPayoff } from '@/lib/utils/credit-math'
 import { splitInterest, type MovementLike } from '@/lib/utils/credit-balance'
+import { formatShortDate } from '@/lib/utils/date-utils'
+import { lastOwnPayment } from '@/lib/utils/undo-credit-payment'
 import CreditRow, { type CreditRowData } from './credit-row'
 import AddCreditForm from './add-credit-form'
 import EditCreditButton from './edit-credit-button'
 import DeleteCreditButton from './delete-credit-button'
 import RegisterCreditPaymentButton from './register-credit-payment-button'
 import RecalcInterestButton from './recalc-interest-button'
+import UndoCreditPaymentButton from './undo-credit-payment-button'
 import type { CreditSplit, CreditMovement } from '@/types/database'
 
 export default function CreditsSection({
-  credits, movements, isLalo, otherName, periodId,
+  credits, settledCredits, movements, isLalo, userId, otherName, periodId,
 }: {
   credits: CreditSplit[]
+  settledCredits: CreditSplit[]   // liquidados hace poco: a la vista solo para deshacer
   movements: CreditMovement[]
   isLalo: boolean
+  userId: string
   otherName: string
   periodId: string
 }) {
   const myOwnership = isLalo ? 'lalo' : 'ale'
   const monthKey = format(new Date(), 'yyyy-MM')
   const r2 = (n: number) => Math.round(n * 100) / 100
+
+  const undoButton = (c: CreditSplit, settled = false) => {
+    const last = lastOwnPayment(movements, c.id, userId)
+    if (!last) return null
+    return (
+      <UndoCreditPaymentButton
+        creditName={c.name}
+        payment={{
+          id: last.id, credit_id: c.id, amount: Number(last.amount),
+          effective_date: last.effective_date, created_at: last.created_at,
+        }}
+        interestAfter={movements.some(m =>
+          m.credit_id === c.id && m.kind === 'interest' && (m.accrual_month ?? '') > last.effective_date)}
+        settled={settled}
+      />
+    )
+  }
 
   const rows: CreditRowData[] = credits.map(c => {
     const mine  = Number(isLalo ? c.lalo_payment : c.ale_payment)
@@ -93,7 +115,7 @@ export default function CreditsSection({
         <AddCreditForm />
       </div>
 
-      {rows.length === 0 ? (
+      {rows.length === 0 && settledCredits.length === 0 ? (
         <div className="card p-4 text-center">
           <p className="text-sm text-gray-400">Sin créditos registrados.</p>
         </div>
@@ -113,6 +135,7 @@ export default function CreditsSection({
                 otherName={otherName}
                 periodId={periodId}
               />
+              {undoButton(credit)}
               <EditCreditButton credit={credit} />
               <RecalcInterestButton creditId={row.id} creditName={row.name} />
               <DeleteCreditButton creditId={row.id} creditName={row.name} />
@@ -120,6 +143,18 @@ export default function CreditsSection({
           )
         })
       )}
+
+      {settledCredits.map(c => (
+        <div key={c.id} className="card flex items-center justify-between px-3 py-2.5 gap-2">
+          <div className="min-w-0 opacity-60">
+            <p className="text-sm font-semibold text-gray-500 truncate">{c.name}</p>
+            <p className="text-xs text-gray-400">
+              Liquidado · mi último abono {formatShortDate(lastOwnPayment(movements, c.id, userId)?.effective_date)}
+            </p>
+          </div>
+          {undoButton(c, true)}
+        </div>
+      ))}
     </section>
   )
 }
