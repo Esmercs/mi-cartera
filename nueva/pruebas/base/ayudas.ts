@@ -16,7 +16,7 @@ export const libre = (q: Quincena) =>
     q.ingreso -
       suma(q.pagado.map((p) => p.mi_parte)) -
       suma(q.pendientes.map((p) => p.mi_parte)) -
-      suma(q.cuentas.filter((c) => c.estado === "pendiente" && c.acreedor === "otro").map((c) => c.monto)),
+      suma(q.cuentas.filter((c) => c.estado === "pendiente" && c.acreedor === "otro" && c.tipo !== "devolucion").map((c) => c.monto)),
   );
 
 /** Positivo: me deben. */

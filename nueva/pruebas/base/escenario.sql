@@ -8,6 +8,14 @@ INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
 UPDATE profiles SET status = 'approved',
   role = CASE WHEN display_name = 'Lalo' THEN 'admin' ELSE 'user' END;
 
+-- En la base real las dos cuentas ya existen cuando llega la 034, y ahí se anota quién es quién.
+DO $$
+BEGIN
+  IF to_regclass('public.app_config') IS NOT NULL THEN
+    INSERT INTO app_config (clave, valor) SELECT lower(display_name), id::text FROM profiles;
+  END IF;
+END $$;
+
 INSERT INTO income_config (owner_id, amount, valid_from) VALUES
   ('a0000000-0000-4000-8000-000000000001', 76000, '2026-01-01'),
   ('a0000000-0000-4000-8000-000000000002', 24000, '2026-01-01');

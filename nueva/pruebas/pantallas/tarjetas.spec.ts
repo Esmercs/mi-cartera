@@ -161,6 +161,19 @@ test("un crédito: se agrega, dice cuándo termina y se le abona de más", async
   expect((await hacer.ver("lalo")).pendientes.filter((p) => p.tipo === "credito").map((p) => p.monto)).toEqual([1000]);
 });
 
+test("al cambiar quién paga un crédito regresa a Tarjetas, con el nuevo y sin el anterior", async ({ page, hacer }) => {
+  const id = await hacer.credito("shared", "lalo", 5000, null);
+  await page.goto(`/tarjetas/credito/${id}`);
+  await page.getByRole("button", { name: "Cambiar" }).click();
+  await page.getByRole("radio", { name: "Cada quien" }).check();
+  await guardar(page);
+  await expect(page).toHaveURL(/\/tarjetas$/);
+  await expect(aviso(page)).toContainText("Cambiaste Carro");
+  await expect(page.getByRole("link", { name: /^Carro/ })).toHaveCount(1);
+  await page.getByRole("link", { name: /^Carro/ }).click();
+  await expect(page.getByText("Cada quien paga su parte.")).toBeVisible();
+});
+
 test("un crédito que no baja lo advierte", async ({ page, hacer, b }) => {
   const id = await hacer.credito("lalo", "each", 100000, ids.lalo, 24);
   await b.admin("update credits set monthly_payment = 2000 where id = $1", [id]);

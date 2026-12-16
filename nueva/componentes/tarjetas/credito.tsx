@@ -48,7 +48,16 @@ function HojaCredito({ c, onCerrar }: { c?: Credito; onCerrar: () => void }) {
 
   return (
     <Hoja titulo={c ? `Cambiar ${c.nombre}` : "Agregar crédito"} onCerrar={onCerrar} completa>
-      <Formulario form={form} leer={leer} accion={guardarCreditoAccion} onListo={onCerrar}>
+      <Formulario
+        form={form}
+        leer={leer}
+        accion={guardarCreditoAccion}
+        onListo={() => {
+          onCerrar();
+          // Terminado, o con otro dueño u otra persona que lo paga, este ya se cerró.
+          if (c && (leerSaldo(v.saldo) === 0 || v.de !== c.de || (v.de === "dos" && v.paga !== c.paga))) router.push("/tarjetas");
+        }}
+      >
         <Campo etiqueta="Nombre" data-foco={c ? undefined : true} autoComplete="off" maxLength={60} {...campo("nombre")} />
         <Campo etiqueta="¿Cuánto debes hoy?" {...DINERO} {...campo("saldo")} />
         <Campo etiqueta="¿Cuánto pagas al mes?" {...DINERO} {...campo("cuota")} />

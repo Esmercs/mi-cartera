@@ -1,6 +1,6 @@
 import type { Pago, Pendiente, Quincena } from "./datos/tipos";
 import { centavos, suma } from "./dinero";
-import { resumenNosotros } from "./nosotros";
+import { loQueDebo, resumenNosotros } from "./nosotros";
 
 /** Una línea de "Toca pagar": algo suelto, o todo lo que vence en una tarjeta de crédito. */
 export interface Fila {
@@ -44,18 +44,17 @@ export function resumenInicio(q: Quincena) {
   }
   filas.sort((a, b) => Number(b.vencido) - Number(a.vencido) || b.monto - a.monto || a.titulo.localeCompare(b.titulo));
 
-  const { neto, pendientes: cuentas } = resumenNosotros(q);
   return {
     /** Ingreso − lo mío ya pagado − lo mío por pagar − lo que le debo a la otra persona. */
     libre: centavos(
       q.ingreso -
         suma(q.pagado.map((p) => p.mi_parte)) -
         suma(q.pendientes.map((p) => p.mi_parte)) -
-        suma(cuentas.filter((c) => c.acreedor === "otro").map((c) => c.monto)),
+        suma(loQueDebo(q.cuentas).map((c) => c.monto)),
     ),
     /** Todo lo que falta que salga de mi cuenta. */
     falta: suma(q.pendientes.map((p) => p.monto)),
-    neto,
+    neto: resumenNosotros(q).neto,
     filas,
   };
 }

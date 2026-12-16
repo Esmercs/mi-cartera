@@ -258,8 +258,8 @@ ofrece en *Se repite* ni en *Más adelante*.
 | Cuota de tarjeta | Marca la cuota pagada (o la parte en dos si es parcial) + `period_payments` por mi parte |
 | Fijo con tarjeta de crédito | Además baja el saldo: liquida la cuota del cargo o, si no existe, registra el ajuste negativo, como `settleRecurringCardCharge` |
 | Fijo por fecha (bimestral, anual…) | Además recorre `next_payment_date` |
-| Fijo compartido que pago yo, si es por fecha o costó otra cantidad | Además convierte la parte de la otra persona en una `inter_person_debts` por el monto real, y deja una liquidación de $0 en esa quincena para no contarla dos veces. Si ya estaba saldada, solo crea la deuda por lo que falte |
-| Crédito | Primero pone al día los intereses; luego `credit_movements` por el total, topado al saldo, + mi parte en `period_payments` |
+| Fijo compartido que pago yo, si es por fecha o costó otra cantidad | Además convierte la parte de la otra persona en una `inter_person_debts` por el monto real, y deja una liquidación de $0 en esa quincena para no contarla dos veces. Si ya la había dado, solo apunta la diferencia (sección 15) |
+| Crédito | Primero pone al día los intereses; luego `credit_movements` por el total, topado al saldo, + mi parte en `period_payments`. Con otra cantidad, la parte de la otra persona también cambia |
 | Gasto futuro | `projections.is_paid` + `period_payments` |
 | Tarjeta con otra cantidad | Primero cuotas, luego fijos. Lo que sobre se registra como "Abono extra" y baja el saldo |
 
@@ -287,13 +287,13 @@ gráfica mensual de Lalo deja de sumar los pagos de Ale.
    no queda nada pendiente) y `operation_id` (el movimiento que lo creó).
 3. `app_operations`: cada acción con su identificador, dueño, resumen y los efectos que
    tuvo, para poder deshacerla exactamente. Solo la ve su dueño. Y `app_config`, con la
-   primera quincena de la app nueva.
+   primera quincena de la app nueva y qué cuenta es la de cada quien.
 4. Reglas de acceso: cualquiera de los dos puede crear y borrar fijos compartidos, y
    cambiar el presupuesto de diversión. Hoy solo puede el administrador.
    **Además se cierra la lectura del administrador** [Lalo]: cada quien lee y cambia solo lo
    suyo y lo de los dos en `periods`, `period_payments`, `recurring_expenses`, `cards`,
    `credits`, `credit_movements` y las tablas archivadas de planes. Lo "suyo" se reconoce por
-   `owner_id` **o** por `ownership` igual a su nombre: hay tarjetas que pudieron quedar sin
+   `owner_id` **o** por `ownership` igual a quien es, según `app_config` y no según su nombre: hay tarjetas que pudieron quedar sin
    `owner_id`, y Lalo hoy las ve solo por ser administrador. La lectura de `profiles` para
    aprobar accesos no cambia. `income_config` sigue visible para los dos, como hoy.
 5. Funciones, cada una en una sola transacción: `registrar`, `pagar`,
@@ -424,3 +424,26 @@ cantidad, se corrige. Inicio lista los de esa quincena, cuándo se paga cada uno
 **Aspecto.** Cada pantalla abre con una portada verde de orilla a orilla con el número que importa. Cada línea lleva un
 dibujo de su categoría con el color de su grupo. Bugambilia sigue siendo solo para actuar. Las tarjetas muestran qué tanto
 del límite se usa. Análisis reparte cada mes con los mismos cuatro colores y ordena las categorías de mayor a menor.
+
+## 15. Cuentas exactas entre los dos (revisión final, 16 de diciembre de 2026)
+
+La revisión encontró casos poco comunes pero normales en los que las cuentas no cuadraban: cuando algo costaba otra
+cantidad, cambiaba, se quitaba o se deshacía después de que la otra persona ya había dado su parte. Regla única: **en
+cada gasto de los dos, lo que da quien no lo paga, más lo que debe o se le debe, es siempre su parte de lo que costó.**
+Donde esta sección contradiga a las anteriores, manda esta.
+
+- **Devolución.** Si alguien dio de más, la otra persona le debe la diferencia: "Devolución de Luz". Sale en Nosotros y la
+  confirma quien la recibe. No baja lo libre de quien la debe, porque ese dinero no era suyo; al confirmarla, le sube a
+  quien la recibe. Cada deuda que viene de un fijo o crédito guarda de cuál y de qué quincena (`item_id`,
+  `covers_period_date`), y por eso solo se apunta la diferencia.
+- **Cambiar el precio o el día** de algo que se repite no cambia lo que ya se pagó o se dio.
+- **Cambiar de quién es o quién lo paga** cierra el anterior, con su historia, y empieza uno nuevo desde la primera quincena
+  sin pagar. Si hay un pago a medias, vencido o adelantado, primero hay que terminarlo o deshacerlo.
+- **Quitar una compra** deja a la otra persona debiendo su parte de lo que sí se pagó. Si ya había dado más, se le devuelve.
+- **Deshacer** no se permite si algo posterior cuenta con ese movimiento; dice cuál deshacer primero. Si lo hizo la otra
+  persona, dice que ya no se puede desde ahí, sin decir qué fue.
+- **Regresar y volver a encender.** `supabase/regresar-034.sql` apaga la app nueva y `supabase/encender-034.sql` la vuelve a
+  encender. Ninguno toca los datos.
+
+Una prueba hace acciones al azar de las dos personas, paga y salda todo, y comprueba que cada quien puso justo lo que le
+tocaba (`nueva/pruebas/base/conservacion.test.ts`).

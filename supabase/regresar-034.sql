@@ -3,7 +3,7 @@
 -- No borra nada: las tablas, las columnas y todo lo registrado se quedan. La app vieja sigue
 -- funcionando igual. Se puede correr más de una vez.
 --
--- Para volver a encender la app nueva hay que repetir las secciones 3 y "Permisos" de la 034.
+-- Para volver a encender la app nueva: supabase/encender-034.sql.
 -- No es una migración: solo se corre a mano, si hace falta.
 
 BEGIN;
@@ -97,6 +97,8 @@ CREATE POLICY "recurring_update" ON recurring_expenses FOR UPDATE
   USING ((is_approved() AND ((owner_id = auth.uid()) OR (ownership = 'shared'::text) OR is_admin())));
 
 DROP POLICY IF EXISTS "cards_delete" ON cards;
+DROP POLICY IF EXISTS debts_insert_deudor ON inter_person_debts;
+DROP POLICY IF EXISTS debts_delete_deudor ON inter_person_debts;
 
 -- 2. Nadie puede usar las funciones de la app nueva.
 DO $$

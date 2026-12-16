@@ -134,6 +134,12 @@ test("cualquiera cambia el presupuesto de diversión de esta quincena", async ()
 
 describe("regresar", () => {
   const regresar = readFileSync(new URL("../../../supabase/regresar-034.sql", import.meta.url), "utf8");
+  const encender = readFileSync(new URL("../../../supabase/encender-034.sql", import.meta.url), "utf8");
+  const permisos = (base: Base) =>
+    base.admin(
+      `select p.oid::regprocedure::text as f, array(select a::text from unnest(p.proacl) a order by 1) as quien from pg_proc p
+        where p.pronamespace in ('public'::regnamespace, 'nq'::regnamespace) order by 1`,
+    );
   const politicas = (base: Base) =>
     base.admin(
       `select tablename, policyname, cmd, roles::text, qual, with_check from pg_policies where schemaname = 'public'
@@ -153,5 +159,17 @@ describe("regresar", () => {
     // Lalo vuelve a ver todo, como administrador.
     expect(await b.como("lalo", "select id from recurring_expenses where id = $1", [ids.secreto])).toHaveLength(1);
     expect(await b.como("ale", "select concept from recurring_expenses_split")).not.toEqual([]);
+  });
+
+  test("y se puede volver a encender, igual que estaba", async () => {
+    const antes = { politicas: await politicas(b), permisos: await permisos(b) };
+    await b.admin(regresar);
+    expect(await permisos(b)).not.toEqual(antes.permisos);
+    await b.admin(encender);
+    await b.admin(encender);
+    expect({ politicas: await politicas(b), permisos: await permisos(b) }).toEqual(antes);
+    await registrar(registro());
+    expect((await ver("ale")).es_actual).toBe(true);
+    expect(await b.como("lalo", "select id from recurring_expenses where id = $1", [ids.secreto])).toEqual([]);
   });
 });

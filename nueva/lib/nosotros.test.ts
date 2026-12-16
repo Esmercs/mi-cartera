@@ -33,6 +33,7 @@ test.each([
   ["fijo", "otro", "Gas, lo paga Ale"],
   ["credito", "otro", "Gas, lo paga Ale"],
   ["deuda", "otro", "Gas, lo pagó Ale"],
+  ["devolucion", "otro", "Gas"],
 ] as const)("una cuenta de tipo %s que le toca a %s se lee «%s»", (tipo, acreedor, texto) =>
   expect(nombreDeCuenta(cuenta({ tipo, acreedor, concepto: "Gas" }), "Ale", "2026-12-16")).toBe(texto),
 );

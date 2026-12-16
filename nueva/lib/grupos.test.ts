@@ -46,6 +46,11 @@ describe("a dónde se va el ingreso", () => {
   });
 
   test("sin ingreso no inventa porcentajes", () => expect(repartir(quincena({ ingreso: 0 }))[0].pct).toBeNull());
+  test("una devolución que debo no es un gasto mío", () => {
+    const con = { ...q, cuentas: [...q.cuentas, cuenta({ tipo: "devolucion", monto: 48, acreedor: "otro" })] };
+    expect(repartir(con)).toEqual(repartir(q));
+  });
+
   test("algo que no llega a 1% no dice 0%", () =>
     expect(repartir(quincena({ ingreso: 100000, pendientes: [], cuentas: [], pagado: [pagado({ mi_parte: 20 })] }))[1].pct).toBe(1));
 });

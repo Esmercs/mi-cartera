@@ -602,7 +602,7 @@ El identificador `op` se crea en el teléfono al abrir la acción, no al tocar, 
 - [ ] **Step 3:** En esa restauración, antes de borrarla: aplicar la 034 y comparar `netoVieja` y `saldoTarjetaVieja` antes y después, para Lalo y Ale. Expected: idénticos. Reportar solo si coinciden, sin montos. La comprobación usa datos reales, así que va incluida en el permiso del paso 2.
 - [ ] **Step 4:** `npx supabase db push --linked --dry-run`. Expected: lista solo `034_app_nueva.sql`.
 - [ ] **Step 5 (permiso):** `npx supabase db push --linked`. Incluye comprobar después, con la llave pública y sin sesión, que `quincena`, `registrar` y las cinco vistas responden `permission denied`.
-- [ ] **Step 6:** Eduardo abre la app vieja y confirma que Inicio y Tarjetas se ven igual. Si algo falla, correr `supabase/regresar-034.sql` (permiso).
+- [ ] **Step 6:** Eduardo abre la app vieja y confirma que Inicio y Tarjetas se ven igual. Si algo falla, correr `supabase/regresar-034.sql` (permiso); para volver a encenderla, `supabase/encender-034.sql`.
 - [ ] **Step 7 (permiso):** Crear el proyecto `nuestra-quincena` en Vercel con carpeta raíz `nueva/` y las dos variables públicas de Supabase. Si el nombre está ocupado, consultar otro. Unir `app-nueva` a `main` y subir.
 - [ ] **Step 8:** En la dirección publicada: `/entrar` responde, `/api/keep-alive` devuelve `{ ok: true }` y el manifiesto carga. Eduardo y Ale entran, la instalan y registran su primer gasto real.
 - [ ] **Step 9:** Anotar en la memoria del proyecto la dirección nueva y que `period_payments` guarda mi parte.

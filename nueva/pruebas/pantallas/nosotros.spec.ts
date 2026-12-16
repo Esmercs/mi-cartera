@@ -7,6 +7,18 @@ const aviso = (page: Page) => page.getByRole("status").filter({ hasText: /\S/ })
 const desglose = (page: Page) => page.getByRole("region", { name: "De dónde sale" });
 const linea = (page: Page, que: string) => desglose(page).getByRole("listitem").filter({ hasText: que });
 
+test("si Ale dio de más, ve la devolución y la marca cuando la recibe", async ({ page, entrarComo, hacer }) => {
+  const luz = (await hacer.ver("lalo")).cuentas.find((c) => c.concepto === "Luz")!;
+  await hacer.confirmar({ periodo: DIC, neto: luz.monto, lineas: [{ tipo: luz.tipo, id: luz.id }] });
+  await hacer.pagarEsto("Luz", { monto: 300 });
+  await entrarComo("ale");
+  await page.goto("/nosotros");
+  await expect(linea(page, "Devolución de Luz")).toContainText("$48");
+  await page.getByRole("button", { name: "Lalo ya me dio Devolución de Luz, $48" }).click();
+  await expect(aviso(page)).toContainText("Lalo te dio la devolución de Luz");
+  await expect(linea(page, "Devolución de Luz")).toHaveCount(0);
+});
+
 test.describe("con el escenario de cuentas", () => {
   test.beforeEach(async ({ cuentas }) => cuentas());
 

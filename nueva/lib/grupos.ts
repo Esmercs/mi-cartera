@@ -2,6 +2,7 @@
 // decide la base (nq.grupo); aquí se suma. Los cuatro grupos más lo que queda libre dan el ingreso.
 import type { Categoria, GrupoGasto, Quincena } from "./datos/tipos";
 import { suma } from "./dinero";
+import { loQueDebo } from "./nosotros";
 
 /** El orden no cambia con las cantidades: así cada color está siempre en el mismo lugar. */
 export const GRUPOS: GrupoGasto[] = ["fijos", "gastos", "deudas", "ahorro"];
@@ -31,9 +32,7 @@ export interface ParteDelIngreso {
 export function repartir(q: Quincena): ParteDelIngreso[] {
   const todo = [
     ...q.pendientes.map((p) => ({ ...p, clave: `${p.id}-${p.cubre}`, monto: p.mi_parte, estado: "por_pagar" as const })),
-    ...q.cuentas
-      .filter((c) => c.acreedor === "otro" && c.estado === "pendiente")
-      .map((c) => ({ ...c, clave: c.id, estado: "se_debe" as const })),
+    ...loQueDebo(q.cuentas).map((c) => ({ ...c, clave: c.id, estado: "se_debe" as const })),
     ...q.pagado.map((p) => ({ ...p, clave: p.id, monto: p.mi_parte, estado: "pagado" as const })),
   ];
   return GRUPOS.map((grupo) => {

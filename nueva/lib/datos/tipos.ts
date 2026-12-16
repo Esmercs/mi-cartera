@@ -98,7 +98,8 @@ export interface Pagado {
 }
 
 export interface Cuenta {
-  tipo: "fijo" | "credito" | "deuda";
+  /** "devolucion": lo que la otra persona dio de más. Regresarlo no es un gasto de quien lo debe. */
+  tipo: "fijo" | "credito" | "deuda" | "devolucion";
   id: string;
   concepto: string;
   monto: number;

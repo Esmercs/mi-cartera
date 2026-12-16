@@ -3,6 +3,14 @@ import { cuenta, enBbva, pendiente, quincena } from "./ejemplos";
 import { filaDe, repartirPago, resumenInicio } from "./inicio";
 
 describe("resumen de Inicio", () => {
+  test("una devolución no baja lo libre: ese dinero era de la otra persona", () => {
+    const q = quincena();
+    const debo = cuenta({ tipo: "devolucion", concepto: "Devolución de Luz", monto: 48, acreedor: "otro" });
+    const r = resumenInicio({ ...q, cuentas: [...q.cuentas, debo] });
+    expect(r.libre).toBe(resumenInicio(q).libre);
+    expect(r.neto).toBe(resumenInicio(q).neto - 48);
+  });
+
   test("el escenario de cuentas, como Lalo", () => {
     const r = resumenInicio(quincena());
     expect(r).toMatchObject({ libre: 31770, falta: 6700, neto: 1320 });

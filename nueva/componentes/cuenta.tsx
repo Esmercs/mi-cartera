@@ -59,7 +59,7 @@ export function LineaDeCuenta({ c, periodo, pareja }: { c: Cuenta; periodo: stri
       </p>
       {mia ? (
         <Circulo
-          nombre={`${pareja} ya me pagó ${c.concepto}, ${pesos(c.monto)}`}
+          nombre={`${pareja} ya me ${c.tipo === "devolucion" ? "dio" : "pagó"} ${c.concepto}, ${pesos(c.monto)}`}
           marcado={marcado}
           onClick={() => {
             setMarcado(true);

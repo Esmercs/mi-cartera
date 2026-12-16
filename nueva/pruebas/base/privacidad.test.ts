@@ -31,6 +31,39 @@ describe("privacidad", () => {
     expect(await b.como("ale", "select id from cards where id = $1", [TARJETA_ALE])).toHaveLength(1);
   });
 
+  test("cambiarse el nombre no deja ver lo de la otra persona", async () => {
+    await b.como("lalo", "update profiles set display_name = 'Ale' where id = $1", [ids.lalo]);
+    expect(await b.admin("select display_name from profiles where id = $1", [ids.lalo])).toEqual([{ display_name: "Ale" }]);
+    expect(await b.como("lalo", "select id from recurring_expenses where id = $1", [ids.secreto])).toEqual([]);
+    expect(await b.como("lalo", "select id from cards where id = $1", [TARJETA_ALE])).toEqual([]);
+    expect((await b.rpc<{ yo: string }>("lalo", "quincena", { p_fin: "2026-12-30" })).yo).toBe("lalo");
+    expect(await b.rpc("lalo", "pareja")).toMatchObject({ id: ids.ale });
+    // Y si a Ale le cambian el suyo, sigue entrando.
+    await b.admin("update profiles set display_name = 'Alejandra' where id = $1", [ids.ale]);
+    expect((await b.rpc<{ yo: string }>("ale", "quincena", { p_fin: "2026-12-30" })).yo).toBe("ale");
+    expect(await b.rpc("lalo", "pareja")).toEqual({ id: ids.ale, nombre: "Alejandra" });
+  });
+
+  test("una deuda la apunta quien la cobra, o quien la debe si es suya y sin pagar", async () => {
+    const poner = (quien: "lalo" | "ale", deudor: string, acreedor: string, resto: object = {}) => {
+      const fila = { debtor_id: deudor, creditor_id: acreedor, concept: "Algo", amount: 10, created_by: ids[quien], is_paid: false, ...resto };
+      return b.como(
+        quien,
+        `insert into inter_person_debts (debtor_id, creditor_id, concept, amount, created_by, is_paid)
+         select debtor_id, creditor_id, concept, amount, created_by, is_paid from jsonb_populate_record(null::inter_person_debts, $1) returning id`,
+        [JSON.stringify(fila)],
+      );
+    };
+    const negado = /row-level security/;
+    expect(await poner("ale", ids.ale, ids.lalo)).toHaveLength(1);
+    await expect(poner("ale", ids.lalo, ids.lalo)).rejects.toThrow(negado);
+    await expect(poner("ale", ids.ale, ids.lalo, { created_by: ids.lalo })).rejects.toThrow(negado);
+    await expect(poner("ale", ids.ale, ids.lalo, { is_paid: true })).rejects.toThrow(negado);
+    // Quitarla, solo la que una misma persona apuntó y mientras no se pague.
+    await b.admin("insert into inter_person_debts (debtor_id, creditor_id, concept, amount) values ($1, $2, 'Ajena', 10)", [ids.ale, ids.lalo]);
+    expect(await b.como("ale", "delete from inter_person_debts returning concept")).toEqual([{ concept: "Algo" }]);
+  });
+
   test("Lalo tampoco lee los créditos personales de Ale ni los cambia", async () => {
     await b.admin(
       `with c as (insert into credits (owner_id, ownership, name, principal, term_months, monthly_payment)

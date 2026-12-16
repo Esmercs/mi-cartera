@@ -14,6 +14,10 @@ test.each<[unknown, string]>([
   [new Error("NQ_NO_EXISTE"), "Eso ya no está. Actualicé la lista."],
   [new Error("NQ_CON_PAGOS"), "Ya tiene pagos, así que el total no se puede cambiar."],
   [new Error("NQ_CON_ABONOS"), "La otra persona ya abonó aquí. Primero tiene que quitar sus abonos."],
+  [
+    new Error("NQ_A_MEDIAS"),
+    "Tiene un pago a medias, vencido o adelantado. Termínalo o deshazlo antes de cambiar de quién es o quién lo paga.",
+  ],
   [new Error("NQ_LO_PAGA_OTRO"), "Solo quien lo paga lo puede cambiar."],
   [new Error("NQ_SIN_ACCESO"), "Tu cuenta todavía no tiene acceso."],
   [{ message: "NQ_CAMBIO", code: "P0001" }, "Las cuentas cambiaron mientras las veías. Revísalas y vuelve a intentar."],
