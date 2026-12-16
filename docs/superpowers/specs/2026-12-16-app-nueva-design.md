@@ -1,7 +1,7 @@
 # App nueva para las cuentas de Lalo y Ale: diseño
 
 Fecha: 2026-12-16
-Estado: **pendiente de aprobación de Lalo y Ale**
+Estado: **aprobado por Lalo y Ale el 2026-12-16**
 
 Cada decisión dice de quién es: **[Lalo]** la dijo o la aprobó; **[Propuesta]** la
 tomé yo y se puede corregir.
@@ -194,7 +194,8 @@ completo del banco). "Te queda libre" usa solo **mi parte** [Propuesta].
 ### 4.4 Movimientos
 
 Lista de lo que registré, pagué o confirmé, lo más reciente arriba. Cada uno se puede
-**corregir** (abre el + con los datos puestos) o **borrar**. Se llega desde "Pagado" y
+**corregir** (abre el + con los datos puestos) o **borrar**. Los pagos y las confirmaciones
+se deshacen y se vuelven a hacer desde su pantalla. Se llega desde "Pagado" y
 desde "Más". Si algo ya no se puede deshacer porque otro movimiento depende de él, dice
 cuál hay que deshacer primero.
 
@@ -281,9 +282,11 @@ gráfica mensual de Lalo deja de sumar los pagos de Ale.
 
 1. `projections`, con la definición de la 015 y `IF NOT EXISTS`.
 2. `period_payments`: columnas opcionales `recurring_expense_id`, `credit_id`,
-   `projection_id` y `covers_period_date` (la quincena que cubre el pago).
+   `projection_id`, `covers_period_date` (la quincena que cubre el pago), `closes_item` (ya
+   no queda nada pendiente) y `operation_id` (el movimiento que lo creó).
 3. `app_operations`: cada acción con su identificador, dueño, resumen y los efectos que
-   tuvo, para poder deshacerla exactamente. Solo la ve su dueño.
+   tuvo, para poder deshacerla exactamente. Solo la ve su dueño. Y `app_config`, con la
+   primera quincena de la app nueva.
 4. Reglas de acceso: cualquiera de los dos puede crear y borrar fijos compartidos, y
    cambiar el presupuesto de diversión. Hoy solo puede el administrador.
    **Además se cierra la lectura del administrador** [Lalo]: cada quien lee y cambia solo lo
@@ -324,6 +327,8 @@ Mientras usen las dos, "Te queda libre" puede no coincidir con "Restante":
    sin pagar desaparecen al cambiar la quincena.
 4. Un fijo pagado por adelantado sale pagado en su quincena. En la vieja vuelve a salir
    pendiente.
+5. Un fijo que costó menos de lo registrado queda cerrado. En la vieja sigue saliendo la
+   diferencia como pendiente.
 
 El saldo de las tarjetas y las deudas entre los dos sí deben coincidir siempre.
 
