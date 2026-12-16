@@ -10,7 +10,7 @@ export const BASE = "nq_pantallas";
 interface Extras {
   b: Base;
   hacer: ReturnType<typeof acciones>;
-  entrarComo(quien: "lalo" | "ale"): Promise<unknown>;
+  entrarComo(quien: "lalo" | "ale"): Promise<void>;
   /** El escenario de cuentas del plan: sin Luz y con un súper de $850 en efectivo, entre los dos. */
   cuentas(): Promise<void>;
 }
@@ -29,6 +29,8 @@ export const test = base.extend<Extras>({
     }),
   entrarComo: async ({ context, baseURL, b }, usar) =>
     // Pide la base aunque la prueba no la use: sin ella, la app no tiene de dónde leer.
-    usar((quien) => b.url && context.addCookies([{ name: "nq_persona", value: quien, url: baseURL! }])),
+    usar(async (quien) => {
+      if (b) await context.addCookies([{ name: "nq_persona", value: quien, url: baseURL! }]);
+    }),
 });
 export { expect } from "@playwright/test";

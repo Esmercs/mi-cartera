@@ -22,6 +22,7 @@ export function Hoja({
   useEffect(() => {
     const d = ref.current!;
     d.showModal();
+    d.querySelector<HTMLElement>("[data-foco]")?.focus();
     return () => d.close();
   }, []);
 
@@ -33,8 +34,8 @@ export function Hoja({
         e.preventDefault();
         onCerrar();
       }}
-      // Un toque fuera de la hoja la cierra.
-      onClick={(e) => e.target === e.currentTarget && onCerrar()}
+      // Un toque fuera la cierra, salvo en la completa: ahí se perdería lo escrito.
+      onClick={(e) => !completa && e.target === e.currentTarget && onCerrar()}
       className={`hoja ${completa ? "hoja-completa" : ""}`}
     >
       <div className="px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">

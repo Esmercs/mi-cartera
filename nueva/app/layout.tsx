@@ -13,6 +13,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   viewportFit: "cover",
+  interactiveWidget: "resizes-content", // que el teclado no tape Guardar
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f6f9f6" },
     { media: "(prefers-color-scheme: dark)", color: "#0f1f19" },

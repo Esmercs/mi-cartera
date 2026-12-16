@@ -78,3 +78,35 @@ export function Opcion({ children, nota, ...resto }: ComponentProps<"input"> & {
     </label>
   );
 }
+
+/** Una lista desplegable. `enLinea` la deja discreta, junto a su nombre. */
+export function Lista<T extends string>({
+  etiqueta,
+  opciones,
+  enLinea = false,
+  ...resto
+}: ComponentProps<"select"> & { etiqueta: string; opciones: [T, string][]; enLinea?: boolean }) {
+  const id = useId();
+  return (
+    <div className={enLinea ? "mt-1 flex items-center gap-2 text-suave" : ""}>
+      <label htmlFor={id} className={enLinea ? "" : "block font-medium"}>
+        {etiqueta}
+      </label>
+      <select
+        id={id}
+        className={
+          enLinea
+            ? "field-sizing-content h-11 cursor-pointer bg-fondo font-medium text-tinta underline decoration-campo underline-offset-4"
+            : "mt-1.5 block h-12 w-full cursor-pointer rounded-xl border border-campo bg-fondo px-3"
+        }
+        {...resto}
+      >
+        {opciones.map(([v, nombre]) => (
+          <option key={v} value={v}>
+            {nombre}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}

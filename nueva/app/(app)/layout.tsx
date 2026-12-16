@@ -6,8 +6,9 @@ import type { Opciones } from "@/lib/datos/tipos";
 import { mensajeDeError } from "@/lib/errores";
 
 export default async function Layout({ children }: LayoutProps<"/">) {
+  let opciones: Opciones;
   try {
-    await llamar<Opciones>("opciones_registro");
+    opciones = await llamar<Opciones>("opciones_registro");
   } catch (e) {
     if (!(e instanceof Error) || e.message !== "NQ_SIN_ACCESO") throw e;
     return (
@@ -21,5 +22,5 @@ export default async function Layout({ children }: LayoutProps<"/">) {
       </main>
     );
   }
-  return <Marco>{children}</Marco>;
+  return <Marco opciones={opciones}>{children}</Marco>;
 }
