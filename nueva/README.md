@@ -11,3 +11,6 @@ están en `../supabase/migrations`. El diseño y el plan están en `../docs/supe
 | `npm run tipos` | Revisa los tipos |
 
 Las pruebas nunca usan la base real. Necesitan Postgres 16 corriendo en la computadora.
+
+Cada prueba crea su base (`nq_prueba_…`) y la borra al terminar. Queda una plantilla
+(`nq_plantilla_…`) para que la siguiente corrida sea rápida; se puede borrar sin problema.
