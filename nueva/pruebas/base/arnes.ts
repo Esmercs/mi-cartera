@@ -143,14 +143,20 @@ interface Opciones {
   hasta?: number;
   /** Solo lo que dice el repositorio, sin los ajustes de la base real. */
   segunRepo?: boolean;
+  /** Nombre fijo, para la app de las pruebas de pantalla. Reemplaza a la que hubiera. */
+  nombre?: `nq_${string}`;
 }
 
-export async function crearBase({ hasta = 999, segunRepo = false }: Opciones = {}): Promise<Base> {
-  const nombre = `nq_prueba_${randomBytes(6).toString("hex")}`;
+export async function crearBase({
+  hasta = 999,
+  segunRepo = false,
+  nombre = `nq_prueba_${randomBytes(6).toString("hex")}`,
+}: Opciones = {}): Promise<Base> {
   await enServidor(async (s) => {
     // Un candado, porque varios archivos de prueba corren a la vez.
     await s.query("select pg_advisory_lock($1)", [CANDADO]);
     const origen = await plantilla(s, hasta, segunRepo);
+    await s.query(`drop database if exists "${nombre}" with (force)`);
     await s.query(`create database "${nombre}" template "${origen}"`);
     await s.query(`alter database "${nombre}" set nq.hoy = '${HOY}'`);
   });

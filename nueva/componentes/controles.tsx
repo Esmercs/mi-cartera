@@ -1,0 +1,54 @@
+import { useId, type ComponentProps } from "react";
+
+const VARIANTES = {
+  lleno: "bg-acento text-sobre-acento font-semibold",
+  borde: "border border-campo text-tinta font-medium",
+  texto: "text-acento font-medium underline decoration-1 underline-offset-4",
+};
+
+export function Boton({
+  variante = "lleno",
+  ocupado = false,
+  className = "",
+  ...resto
+}: ComponentProps<"button"> & { variante?: keyof typeof VARIANTES; ocupado?: boolean }) {
+  return (
+    <button
+      type="button"
+      // No se desactiva: perdería el foco. Quien lo usa ignora el segundo toque.
+      aria-disabled={ocupado || undefined}
+      className={`min-h-12 cursor-pointer rounded-xl px-5 text-center active:opacity-80 aria-disabled:opacity-70 ${VARIANTES[variante]} ${className}`}
+      {...resto}
+    />
+  );
+}
+
+export function Campo({
+  etiqueta,
+  error,
+  ayuda,
+  className = "",
+  ...resto
+}: ComponentProps<"input"> & { etiqueta: string; error?: string; ayuda?: string }) {
+  const id = useId();
+  const nota = error ?? ayuda;
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="block font-medium">
+        {etiqueta}
+      </label>
+      <input
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={nota ? `${id}-nota` : undefined}
+        className="mt-1.5 block h-12 w-full rounded-xl border border-campo bg-fondo px-3.5 aria-invalid:border-2 aria-invalid:border-alerta"
+        {...resto}
+      />
+      {nota && (
+        <p id={`${id}-nota`} className={`mt-1.5 ${error ? "text-alerta" : "text-suave"}`}>
+          {nota}
+        </p>
+      )}
+    </div>
+  );
+}

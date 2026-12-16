@@ -1,26 +1,97 @@
 @import "tailwindcss";
 
+/*
+ * El patio: cal en las paredes, verde de hoja para leer y bugambilia para actuar.
+ * De noche es el mismo patio. El acento solo marca lo que se puede hacer y el día de hoy;
+ * lo elegido se marca con hoja, y lo vencido con ocre y con la palabra escrita.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  color-scheme: light dark;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --cal: #f6f9f6;
+  --sombra: #e8efe9;
+  --hoja: #15332a;
+  --hoja-suave: #4a6357;
+  --linea: #d2ddd5;
+  --campo: #71887c;
+  --bugambilia: #ae1762;
+  --sobre-bugambilia: #ffffff;
+  --ocre: #7a5000;
 }
-
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --cal: #0f1f19;
+    --sombra: #1a3029;
+    --hoja: #e8f1eb;
+    --hoja-suave: #a5baaf;
+    --linea: #2d483d;
+    --campo: #6f8a7d;
+    --bugambilia: #f590ba;
+    --sobre-bugambilia: #3a0a22;
+    --ocre: #efc172;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Solo existen estos colores y estos tamaños. */
+@theme {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-fondo: var(--cal);
+  --color-hundido: var(--sombra);
+  --color-tinta: var(--hoja);
+  --color-suave: var(--hoja-suave);
+  --color-linea: var(--linea);
+  --color-campo: var(--campo);
+  --color-acento: var(--bugambilia);
+  --color-sobre-acento: var(--sobre-bugambilia);
+  --color-alerta: var(--ocre);
+
+  --font-sans: var(--fuente), system-ui, sans-serif;
+
+  --text-*: initial;
+  --text-nota: 0.6875rem; /* solo en el menú */
+  --text-menu: 0.8125rem; /* solo en el menú */
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-titulo: 2.5rem;
+  --text-cifra: clamp(3.25rem, 17vw, 4.5rem);
+}
+
+@layer base {
+  body {
+    min-height: 100dvh;
+    background: var(--cal);
+    color: var(--hoja);
+    font-variant-numeric: tabular-nums;
+    -webkit-tap-highlight-color: transparent;
+    overflow-wrap: break-word;
+  }
+  :focus-visible {
+    outline: 3px solid var(--bugambilia);
+    outline-offset: 2px;
+  }
+  /* El número grande de cada pantalla. */
+  .text-cifra {
+    font-stretch: 88%;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1;
+  }
+  .text-titulo {
+    font-stretch: 88%;
+    letter-spacing: -0.015em;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after,
+    ::backdrop {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }
