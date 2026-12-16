@@ -1,4 +1,4 @@
--- Regresa las reglas de acceso a como estaban antes de 034_app_nueva.sql y apaga la app nueva.
+-- Regresa las reglas de acceso a como estaban antes de las migraciones 034 y 035 y apaga la app nueva.
 --
 -- No borra nada: las tablas, las columnas y todo lo registrado se quedan. La app vieja sigue
 -- funcionando igual. Se puede correr más de una vez.
@@ -96,6 +96,8 @@ DROP POLICY IF EXISTS "recurring_update" ON recurring_expenses;
 CREATE POLICY "recurring_update" ON recurring_expenses FOR UPDATE
   USING ((is_approved() AND ((owner_id = auth.uid()) OR (ownership = 'shared'::text) OR is_admin())));
 
+DROP POLICY IF EXISTS "cards_delete" ON cards;
+
 -- 2. Nadie puede usar las funciones de la app nueva.
 DO $$
 DECLARE
@@ -108,7 +110,10 @@ BEGIN
         OR (n.nspname = 'public' AND p.proname = ANY (ARRAY[
           'pareja', 'registrar', 'deshacer', 'asegurar_periodo', 'preparar_quincena', 'quincena',
           'pagar', 'cerrar_vencido', 'confirmar_recibido', 'corregir', 'movimientos', 'opciones_registro',
-          'guardar_ingreso', 'cambiar_presupuesto']))
+          'guardar_ingreso', 'cambiar_presupuesto',
+          'tarjetas', 'tarjeta', 'guardar_tarjeta', 'ajustar_saldo', 'cambiar_compra', 'quitar',
+          'credito', 'guardar_credito', 'abonar_credito', 'fijos', 'guardar_fijo',
+          'proyectos', 'guardar_proyecto', 'abonar_proyecto', 'analisis', 'deuda', 'cambiar_deuda']))
   LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', f.firma);
   END LOOP;

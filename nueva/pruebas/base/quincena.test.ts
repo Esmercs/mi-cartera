@@ -297,7 +297,7 @@ describe("quincena: lo pagado", () => {
     expect(q.pagado.map((p) => [p.concepto, p.mi_parte, p.origen, p.op !== null])).toEqual(
       expect.arrayContaining([
         ["Súper", 646, "yo", true],
-        ["Gas", 324, "anterior", false],
+        ["Gas", 324, "antes", false],
       ]),
     );
     expect(q.pagado).toHaveLength(2);
@@ -308,7 +308,7 @@ describe("quincena: lo pagado", () => {
     const [{ id }] = await b.admin<{ id: string }>("select id from card_expense_installments");
     await pagoViejo("lalo", { concept: "Súper", amount: 850, card_id: ids.bbva, installment_id: id });
     expect((await ver("lalo")).pagado).toMatchObject([
-      { concepto: "Súper", mi_parte: 646, op: null, origen: "anterior", tarjeta: "BBVA" },
+      { concepto: "Súper", mi_parte: 646, op: null, origen: "antes", tarjeta: "BBVA" },
     ]);
   });
 });

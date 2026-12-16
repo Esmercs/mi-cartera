@@ -1,4 +1,4 @@
-// Formas de lo que entra y sale de las funciones de la base (supabase/migrations/034_app_nueva.sql).
+// Formas de lo que entra y sale de las funciones de la base (supabase/migrations/034 y 035).
 // Las fechas son texto yyyy-MM-dd. Una quincena se identifica por su último día.
 
 export const CATEGORIAS = [
@@ -16,7 +16,15 @@ export const CATEGORIAS = [
 ] as const;
 export type Categoria = (typeof CATEGORIAS)[number];
 
-export type Intervalo = "quincenal" | "mensual" | "bimestral" | "trimestral" | "anual";
+export type Intervalo =
+  | "quincenal"
+  | "mensual"
+  | "bimestral"
+  | "trimestral"
+  | "anual"
+  // Estos dos ya no se ofrecen, pero puede haber gastos de antes que los usen.
+  | "c/15 dias"
+  | "c/21 dias";
 
 export interface Registro {
   monto: number;
@@ -78,7 +86,8 @@ export interface Pagado {
   fecha: string;
   /** El movimiento que lo creó, si lo puedo deshacer. */
   op: string | null;
-  origen: "yo" | "otro" | "anterior";
+  /** "antes": se registró antes de esta app. "proyecto": un abono de antes a un proyecto. */
+  origen: "yo" | "otro" | "antes" | "proyecto";
 }
 
 export interface Cuenta {
@@ -139,7 +148,7 @@ export interface Confirmacion {
 
 export interface Movimiento {
   op: string;
-  tipo: "registrar" | "pagar" | "confirmar" | "cerrar_vencido";
+  tipo: "registrar" | "pagar" | "confirmar" | "cerrar_vencido" | "cambiar";
   resumen: string;
   monto: number;
   fecha: string;
@@ -157,4 +166,184 @@ export interface Opciones {
   /** Lo que ya he escrito antes, lo más reciente primero. */
   conceptos: { concepto: string; categoria: Categoria }[];
   diversion: { presupuesto: number; gastado: number };
+}
+
+/** Todo lo que se puede quitar. Siempre se puede deshacer. */
+export interface Quitar {
+  que: "tarjeta" | "fijo" | "credito" | "compra" | "ajuste" | "deuda" | "proyecto" | "abono";
+  id: string;
+}
+
+export interface Tarjeta {
+  /** null: lo que se debe sin tarjeta. */
+  id: string | null;
+  nombre: string;
+  tipo: "credito" | "debito" | "efectivo";
+  ultimos: string | null;
+  limite: number;
+  activa: boolean;
+  saldo: number;
+  /** Lo que se pide en la quincena de hoy, con lo vencido. */
+  toca: number;
+  vencido: number;
+}
+
+export interface Compra {
+  id: string;
+  tipo: "compra" | "ajuste";
+  concepto: string;
+  categoria: Categoria;
+  fecha: string;
+  card_id: string | null;
+  total: number;
+  resta: number;
+  meses: number;
+  /** Cuántos pagos ya se hicieron. */
+  pagados: number;
+  siguiente: { fin: string; monto: number } | null;
+  de: "mio" | "dos" | "otro";
+  /** Lo que la otra persona me debe todavía de esta compra. */
+  falta_otro: number;
+  /** La registró la tarjeta sola, por un gasto que se repite. */
+  automatica: boolean;
+  /** En una tarjeta de los dos puede haber compras de la otra persona. */
+  mia: boolean;
+}
+
+export interface TarjetaCompleta extends Tarjeta {
+  compras: Compra[];
+  /** Deudas con esta tarjeta que no vienen de una compra. */
+  sueltas: { id: string; concepto: string; resta: number }[];
+  pagadas: Compra[];
+}
+
+export interface Credito {
+  id: string;
+  nombre: string;
+  saldo: number;
+  mi_saldo: number;
+  /** Anual, sin IVA. */
+  tasa: number;
+  cuota: number;
+  mi_cuota: number;
+  dia_pago: 15 | 30;
+  de: "mio" | "dos";
+  paga: "yo" | "otro" | "cada_quien";
+}
+
+export interface CreditoCompleto extends Credito {
+  movimientos: { id: string; tipo: "inicial" | "interes" | "abono" | "ajuste"; monto: number; fecha: string; mio: boolean }[];
+}
+
+export interface Fijo {
+  id: string;
+  concepto: string;
+  monto: number;
+  mi_parte: number;
+  categoria: Categoria;
+  de: "mio" | "dos";
+  paga: "yo" | "otro" | "cada_quien";
+  intervalo: Intervalo;
+  /** 0: en las dos quincenas. */
+  dia_pago: 0 | 15 | 30;
+  proxima_fecha: string | null;
+  medio: Registro["medio"];
+  tarjeta: string | null;
+  fecha_cargo: string | null;
+  /** No, si lo paga la otra persona. */
+  editable: boolean;
+}
+
+export interface Proyecto {
+  id: string;
+  nombre: string;
+  costo: number;
+  abonado: number;
+  fecha: string | null;
+  notas: string | null;
+  compartido: boolean;
+  mio: boolean;
+  abonos: {
+    id: string;
+    monto: number;
+    fecha: string;
+    nota: string | null;
+    comprobante: string | null;
+    quien: string;
+    mio: boolean;
+  }[];
+}
+
+export interface DatosAnalisis {
+  hoy: string;
+  /** Al mes. */
+  ingreso: number;
+  /** Mi parte de cada compra, en todo el rango. */
+  compras: { concepto: string; categoria: Categoria; a_meses: boolean; monto: number }[];
+  /** Mi parte de Diversión y mis abonos a proyectos, en todo el rango. */
+  diversion: number;
+  ahorro: number;
+  fijos: Fijo[];
+  creditos: Credito[];
+  /** Lo que salió de mi dinero cada mes, del más reciente al más viejo. */
+  por_mes: { mes: string; monto: number }[];
+}
+
+export interface Deuda {
+  id: string;
+  concepto: string;
+  monto: number;
+  fecha: string | null;
+  cuotas: number | null;
+  pagadas: number;
+  /** De qué compra viene, si viene de una. */
+  compra: { card_id: string | null; tarjeta: string | null } | null;
+}
+
+export interface DatosTarjeta {
+  id?: string;
+  nombre: string;
+  tipo: Tarjeta["tipo"];
+  ultimos: string | null;
+  limite: number;
+}
+export interface DatosCompra {
+  id: string;
+  concepto: string;
+  categoria: Categoria;
+  total: number;
+  card_id: string | null;
+  /** Cuándo toca el siguiente pago; los demás se recorren mes a mes. */
+  fecha: string | null;
+}
+export interface DatosCredito {
+  id?: string;
+  nombre: string;
+  saldo: number;
+  tasa: number;
+  cuota: number;
+  dia_pago: 15 | 30;
+  de: "mio" | "dos";
+  paga?: Credito["paga"];
+}
+export interface DatosProyecto {
+  id?: string;
+  nombre: string;
+  costo: number;
+  fecha: string | null;
+  notas: string | null;
+  compartido: boolean;
+}
+export interface DatosAbono {
+  id: string;
+  monto: number;
+  fecha: string;
+  nota: string | null;
+  comprobante: string | null;
+}
+export interface DatosDeuda {
+  id: string;
+  concepto: string;
+  monto: number;
+  fecha: string | null;
 }
