@@ -320,7 +320,11 @@ BEGIN
      INTO despues USING cambios, p_id;
   -- Si una regla de acceso lo impide, UPDATE no falla: simplemente no toca nada.
   IF despues IS NULL THEN RAISE EXCEPTION 'NQ_NO_EXISTE'; END IF;
-  RETURN jsonb_build_object('tabla', tabla, 'antes', antes, 'despues', despues);
+  -- Solo lo que cambió: así, otro cambio en la misma fila no impide deshacer este.
+  cambios := cambios || jsonb_build_object('id', p_id);
+  RETURN jsonb_build_object('tabla', tabla,
+    'antes',   (SELECT jsonb_object_agg(k, antes -> k)   FROM jsonb_object_keys(cambios) k),
+    'despues', (SELECT jsonb_object_agg(k, despues -> k) FROM jsonb_object_keys(cambios) k));
 END $$;
 
 -- Aparta el identificador. Devuelve NULL si es nuevo, o el resultado anterior si ya se usó. Si
@@ -975,6 +979,302 @@ BEGIN
 END $$;
 
 -- ═════════════════════════════════════════════════════════════════════════════
+-- 7. Pagar
+-- ═════════════════════════════════════════════════════════════════════════════
+
+-- Aparta lo que se va a pagar, para que dos teléfonos no paguen lo mismo a la vez.
+CREATE FUNCTION nq.bloquear(p_tipo text, p_id uuid) RETURNS void LANGUAGE plpgsql SET search_path = public AS $$
+BEGIN
+  CASE p_tipo
+    WHEN 'cuota'   THEN PERFORM 1 FROM card_expense_installments WHERE id = p_id FOR UPDATE;
+    WHEN 'fijo'    THEN PERFORM 1 FROM recurring_expenses        WHERE id = p_id FOR UPDATE;
+    WHEN 'credito' THEN PERFORM 1 FROM credits                   WHERE id = p_id FOR UPDATE;
+    WHEN 'futuro'  THEN PERFORM 1 FROM projections               WHERE id = p_id FOR UPDATE;
+    ELSE RAISE EXCEPTION 'NQ_NO_EXISTE';
+  END CASE;
+END $$;
+
+-- Baja el saldo de una tarjeta sin tocar sus compras, como settleRecurringCardCharge().
+CREATE FUNCTION nq.abonar(p_tarjeta uuid, p_concepto text, p_monto numeric) RETURNS jsonb
+LANGUAGE plpgsql SET search_path = public AS $$
+DECLARE
+  e jsonb := nq.insertar('card_expenses', jsonb_build_object(
+    'owner_id', auth.uid(), 'card_id', p_tarjeta, 'concept', p_concepto, 'total_amount', -p_monto,
+    'purchase_date', nq.hoy(), 'months', 1, 'expense_type', 'ajuste'));
+BEGIN
+  -- Sin quincena: cuenta en el saldo, pero nadie tiene que pagarla.
+  RETURN jsonb_build_array(e, nq.insertar('card_expense_installments', jsonb_build_object(
+    'expense_id', e -> 'despues' -> 'id', 'number', 1, 'amount', -p_monto, 'is_paid', FALSE)));
+END $$;
+
+-- ¿La otra persona ya pagó su parte de un fijo en el que cada quien paga lo suyo? Con permisos
+-- propios porque sus pagos no se ven; solo responde sí o no, y solo de los fijos de los dos.
+CREATE FUNCTION nq.lo_pago_el_otro(p_id uuid, p_cubre date) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM recurring_expenses r
+      JOIN periods p ON p.owner_id = (pareja() ->> 'id')::uuid
+      JOIN period_payments pp ON pp.period_id = p.id AND pp.installment_id IS NULL
+     WHERE r.id = p_id AND r.ownership = 'shared' AND nq.yo() IS NOT NULL
+       AND CASE WHEN pp.operation_id IS NULL
+                THEN p.period_date = p_cubre AND pp.concept = r.concept AND pp.card_id IS NOT DISTINCT FROM r.card_id
+                ELSE pp.recurring_expense_id = r.id AND pp.covers_period_date = p_cubre AND pp.closes_item END)
+$$;
+
+-- En qué quincena nos debemos un fijo. Casi siempre es la misma en que se paga; puede ser la
+-- siguiente si la tarjeta lo cobra en la otra mitad del mes.
+CREATE FUNCTION nq.quincena_de_cuenta(p_id uuid, p_cubre date) RETURNS date LANGUAGE sql STABLE SET search_path = public AS $$
+  SELECT CASE WHEN NOT nq.mensual(interval_type) THEN quincena_end(COALESCE(next_payment_date, p_cubre))
+              WHEN COALESCE(payment_day, 0) IN (0, nq.dia_pago(p_cubre)) THEN p_cubre
+              ELSE nq.siguiente_quincena(p_cubre) END
+    FROM recurring_expenses WHERE id = p_id
+$$;
+
+-- La parte de la otra persona se calcula cada quincena con el monto registrado. Cuando costó otra
+-- cantidad, o cuando ya no va a salir en esa quincena, se convierte en una deuda por lo real. La
+-- liquidación de $0 evita contarla dos veces, aquí y en la app vieja.
+CREATE FUNCTION nq.convertir_parte(p_tipo text, p_id uuid, p_concepto text, p_quincena date, p_vence date, p_total numeric)
+RETURNS jsonb LANGUAGE plpgsql SET search_path = public AS $$
+DECLARE
+  efectos jsonb := '[]';
+  -- Con qué tabla y columna se liquida: los fijos y los créditos tienen la suya.
+  tabla text := CASE p_tipo WHEN 'fijo' THEN 'internal_debt_settlements' ELSE 'credit_settlements' END;
+  columna text := CASE p_tipo WHEN 'fijo' THEN 'recurring_expense_id' ELSE 'credit_id' END;
+  ya_dio numeric;
+  falta numeric;
+BEGIN
+  EXECUTE format('SELECT amount FROM %I WHERE %I = $1 AND period_date = $2 AND payer = $3', tabla, columna)
+     INTO ya_dio USING p_id, p_quincena, nq.otro();
+  IF ya_dio IS NULL THEN
+    efectos := efectos || nq.insertar(tabla, jsonb_build_object(
+      columna, p_id, 'period_date', p_quincena, 'payer', nq.otro(), 'amount', 0,
+      'paid_at', nq.hoy(), 'paid_by_user_id', auth.uid(), 'notes', nq.marca()));
+  END IF;
+  falta := nq.parte(p_total, nq.otro()) - COALESCE(ya_dio, 0);
+  IF falta > 0 THEN
+    -- Sin tarjeta, aunque se haya pagado con una: la vieja la sumaría a su saldo.
+    efectos := efectos || nq.insertar('inter_person_debts', jsonb_build_object(
+      'creditor_id', auth.uid(), 'debtor_id', pareja() ->> 'id', 'concept', p_concepto,
+      'amount', falta, 'due_date', p_vence, 'paid_installments', 0));
+  END IF;
+  RETURN efectos;
+END $$;
+
+-- Paga una sola cosa de la lista. Devuelve {efectos, concepto, tarjeta, monto}.
+--   p_vista:      la quincena que se está viendo.
+--   p_es_total:   "este fue el total", aunque sea otra cantidad.
+--   p_ya_pagado:  ya estaba pagado desde antes; no se carga a esta quincena.
+CREATE FUNCTION nq.pagar_uno(p_op uuid, p_vista date, p_tipo text, p_id uuid, p_cubre date,
+                             p_monto numeric, p_es_total boolean, p_ya_pagado boolean DEFAULT FALSE)
+RETURNS jsonb LANGUAGE plpgsql SET search_path = public AS $$
+DECLARE
+  x        record;                        -- lo que está pendiente
+  i        card_expense_installments;
+  g        card_expenses;
+  r        recurring_expenses;            -- el fijo, también cuando lo que se paga es su cargo
+  c        credits;
+  efectos  jsonb := '[]';
+  monto    numeric := p_monto;
+  completo boolean;
+  previo   numeric := 0;                  -- de un fijo, lo que ya se había pagado (completo)
+  mia      numeric;
+  real     numeric;
+  periodo  uuid;
+  fecha    date := nq.hoy();
+  q        date;
+  saldo    numeric;
+  proxima  date;
+BEGIN
+  SELECT * INTO x FROM nq.pendientes(p_vista) p WHERE p.tipo = p_tipo AND p.id = p_id AND p.cubre = p_cubre;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NQ_YA_PAGADO'; END IF;
+  IF p_ya_pagado THEN
+    IF NOT x.vencido THEN RAISE EXCEPTION 'NQ_COMBINACION'; END IF;
+    monto := x.monto;
+  END IF;
+
+  IF p_tipo = 'cuota' THEN
+    SELECT * INTO i FROM card_expense_installments WHERE id = p_id;
+    SELECT * INTO g FROM card_expenses WHERE id = i.expense_id;
+    IF g.source LIKE 'recurring-%' THEN
+      SELECT * INTO r FROM recurring_expenses WHERE id = g.source_id FOR UPDATE;
+    END IF;
+  ELSIF p_tipo = 'fijo' THEN
+    SELECT * INTO r FROM recurring_expenses WHERE id = p_id;
+    previo := CASE WHEN r.ownership = 'shared' AND r.paid_by = 'each' THEN 0 ELSE r.total_amount - x.monto END;
+  ELSIF p_tipo = 'credito' THEN
+    SELECT * INTO c FROM credits WHERE id = p_id;
+    saldo := nq.saldo_credito(p_id);
+    monto := LEAST(monto, saldo);
+  END IF;
+
+  -- Una compra vale lo que vale. Un fijo puede llegar por otra cantidad.
+  IF monto > x.monto AND p_tipo <> 'credito' AND (NOT p_es_total OR (p_tipo = 'cuota' AND r.id IS NULL)) THEN
+    RAISE EXCEPTION 'NQ_MONTO';
+  END IF;
+  completo := monto >= x.monto OR (p_es_total AND NOT (p_tipo = 'cuota' AND r.id IS NULL));
+
+  mia := CASE
+    WHEN monto = x.monto THEN x.mi_parte
+    WHEN g.is_shared THEN monto - round(monto * COALESCE(g.shared_pct, 0) / 100, 2)
+    WHEN x.parte_otro > 0 THEN nq.parte(previo + monto, nq.yo()) - nq.parte(previo, nq.yo())
+    ELSE monto END;
+
+  -- ── En qué quincena sale el dinero ──
+  IF NOT p_ya_pagado THEN
+    periodo := nq.periodo_de(auth.uid(), LEAST(p_vista, nq.quincena_actual()));
+  ELSIF p_tipo = 'credito' OR (p_tipo = 'fijo' AND nq.mensual(r.interval_type)) THEN
+    -- Sin un pago no habría forma de saber que ya no se debe.
+    periodo := nq.periodo_de(auth.uid(), p_cubre);
+    fecha := x.vence;
+  ELSE
+    fecha := x.vence;
+  END IF;
+
+  -- ── Lo que cambia en cada caso ──
+  IF p_tipo = 'cuota' THEN
+    IF monto < x.monto AND NOT completo OR x.monto < i.amount THEN
+      efectos := efectos
+        || nq.actualizar('card_expense_installments', p_id, jsonb_build_object('amount', monto, 'is_paid', TRUE, 'paid_at', now()))
+        || nq.insertar('card_expense_installments', jsonb_build_object(
+             'expense_id', i.expense_id, 'number', i.number, 'amount', i.amount - monto,
+             'due_period_date', i.due_period_date, 'is_paid', FALSE));
+    ELSE
+      efectos := efectos || nq.actualizar('card_expense_installments', p_id,
+        jsonb_build_object('amount', monto, 'is_paid', TRUE, 'paid_at', now()));
+      IF monto <> x.monto THEN
+        efectos := efectos || nq.actualizar('card_expenses', g.id,
+          jsonb_build_object('total_amount', g.total_amount - x.monto + monto));
+      END IF;
+    END IF;
+  ELSIF p_tipo = 'fijo' THEN
+    IF r.card_id IS NOT NULL AND NOT p_ya_pagado THEN
+      efectos := efectos || nq.abonar(r.card_id, 'Abono ' || r.concept, monto);
+    END IF;
+  ELSIF p_tipo = 'credito' THEN
+    efectos := efectos || nq.insertar('credit_movements', jsonb_build_object(
+      'credit_id', p_id, 'kind', 'payment', 'amount', monto, 'effective_date', nq.hoy(), 'created_by', auth.uid()));
+  ELSE
+    efectos := efectos || nq.actualizar('projections', p_id, CASE WHEN completo
+      THEN jsonb_build_object('is_paid', TRUE, 'paid_at', fecha, 'amount', monto)
+      ELSE jsonb_build_object('amount', x.monto - monto) END);
+  END IF;
+
+  IF periodo IS NOT NULL AND mia > 0 THEN
+    efectos := efectos || nq.insertar('period_payments', jsonb_build_object(
+      'period_id', periodo, 'concept', x.concepto, 'card_id', x.card_id, 'amount', mia,
+      'payment_type', CASE WHEN x.cuotas > 1 THEN 'extra' ELSE 'fijo' END, 'paid_at', fecha,
+      'installment_id', i.id, 'recurring_expense_id', r.id, 'credit_id', c.id,
+      'projection_id', CASE p_tipo WHEN 'futuro' THEN p_id END,
+      'covers_period_date', p_cubre, 'closes_item', completo, 'operation_id', p_op));
+  END IF;
+
+  -- ── La parte de la otra persona y la próxima fecha ──
+  IF completo AND r.id IS NOT NULL THEN
+    real := CASE p_tipo WHEN 'cuota' THEN g.total_amount - x.monto + monto ELSE previo + monto END;
+    q := nq.quincena_de_cuenta(r.id, p_cubre);
+    IF r.ownership = 'shared' AND r.paid_by = nq.yo()
+       AND (NOT nq.mensual(r.interval_type) OR real <> r.total_amount)
+       -- Lo de antes de la app nueva no se reclama.
+       AND (NOT p_ya_pagado OR q >= (SELECT valor::date FROM app_config WHERE clave = 'primera_quincena')) THEN
+      efectos := efectos || nq.convertir_parte('fijo', r.id, r.concept, q, nq.inicio(p_cubre), real);
+    END IF;
+
+    -- Si cada quien paga lo suyo, la fecha avanza cuando ya pagaron los dos.
+    IF NOT nq.mensual(r.interval_type) AND r.next_payment_date <= p_cubre
+       AND (r.ownership <> 'shared' OR r.paid_by <> 'each' OR nq.lo_pago_el_otro(r.id, p_cubre)) THEN
+      proxima := nq.cae_en(r.next_payment_date, r.interval_type, p_cubre + 1, 'infinity');
+      efectos := efectos || nq.actualizar('recurring_expenses', r.id, jsonb_build_object('next_payment_date', proxima));
+    END IF;
+  END IF;
+
+  IF p_tipo = 'credito' AND saldo - monto < 0.01 THEN
+    -- Liquidado, deja de salir en las cuentas: lo que aún me deben de él pasa a ser deuda.
+    IF c.ownership = 'shared' AND c.paid_by = nq.yo() THEN
+      FOR q IN
+        SELECT a FROM nq.quincenas_antes_de(p_cubre) a
+         WHERE EXISTS (SELECT 1 FROM nq.cuentas(a) k WHERE k.tipo = 'credito' AND k.id = p_id AND k.estado = 'pendiente')
+      LOOP
+        efectos := efectos || nq.convertir_parte('credito', p_id, c.name, q, nq.inicio(q), c.monthly_payment);
+      END LOOP;
+      efectos := efectos || nq.convertir_parte('credito', p_id, c.name, p_cubre, nq.inicio(p_cubre), monto);
+    END IF;
+    efectos := efectos || nq.actualizar('credits', p_id, jsonb_build_object('is_active', FALSE));
+  END IF;
+
+  RETURN jsonb_build_object('efectos', efectos, 'concepto', x.concepto, 'monto', monto,
+                            'tarjeta', CASE WHEN x.tarjeta_credito THEN x.tarjeta END);
+END $$;
+
+CREATE FUNCTION public.pagar(p_op uuid, p_datos jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = public AS $$
+DECLARE
+  previo    jsonb := nq.apartar(p_op, 'pagar', p_datos);
+  vista     date := quincena_end(nq.leer_fecha(p_datos ->> 'periodo'));
+  pagos     jsonb := COALESCE(p_datos -> 'pagos', '[]');
+  extra     jsonb := nullif(p_datos -> 'extra', 'null');
+  p         jsonb;
+  uno       jsonb;
+  efectos   jsonb := '[]';
+  suma      numeric := 0;
+  conceptos text[] := '{}';
+  tarjetas  text[] := '{}';    -- NULL en lo que no va con tarjeta de crédito
+  tarjeta   text;
+  monto     numeric;
+BEGIN
+  IF previo IS NOT NULL THEN RETURN previo; END IF;
+  IF vista IS NULL THEN RAISE EXCEPTION 'NQ_FECHA'; END IF;
+  IF jsonb_array_length(pagos) = 0 AND extra IS NULL THEN RAISE EXCEPTION 'NQ_MONTO'; END IF;
+
+  -- Siempre en el mismo orden, para que dos listas a la vez no se traben entre sí.
+  FOR p IN SELECT v FROM jsonb_array_elements(pagos) v ORDER BY v ->> 'tipo', v ->> 'id' LOOP
+    PERFORM nq.bloquear(p ->> 'tipo', (p ->> 'id')::uuid);
+  END LOOP;
+  IF pagos @> '[{"tipo": "credito"}]' THEN PERFORM nq.devengar_intereses(); END IF;
+
+  FOR p IN SELECT x.v FROM jsonb_array_elements(pagos) WITH ORDINALITY AS x(v, n) ORDER BY x.n LOOP
+    uno := nq.pagar_uno(p_op, vista, p ->> 'tipo', (p ->> 'id')::uuid, nq.leer_fecha(p ->> 'cubre'),
+                        nq.leer_monto(p ->> 'monto'), COALESCE((p ->> 'es_total')::boolean, FALSE));
+    efectos   := efectos || (uno -> 'efectos');
+    suma      := suma + (uno ->> 'monto')::numeric;
+    conceptos := conceptos || (uno ->> 'concepto');
+    tarjetas  := array_append(tarjetas, uno ->> 'tarjeta');
+  END LOOP;
+
+  IF extra IS NOT NULL THEN
+    monto := nq.leer_monto(extra ->> 'monto');
+    SELECT name INTO tarjeta FROM cards
+     WHERE id = (extra ->> 'card_id')::uuid AND card_type = 'credit' AND nq.lo_veo(owner_id, ownership);
+    IF NOT FOUND THEN RAISE EXCEPTION 'NQ_TARJETA'; END IF;
+    efectos := efectos || nq.abonar((extra ->> 'card_id')::uuid, 'Abono extra ' || tarjeta, monto)
+      || nq.insertar('period_payments', jsonb_build_object(
+           'period_id', nq.periodo_de(auth.uid(), LEAST(vista, nq.quincena_actual())),
+           'concept', 'Abono extra ' || tarjeta, 'card_id', extra -> 'card_id', 'amount', monto,
+           'payment_type', 'extra', 'paid_at', nq.hoy(), 'covers_period_date', vista, 'closes_item', TRUE,
+           'operation_id', p_op));
+    suma := suma + monto;
+    tarjetas := tarjetas || tarjeta;
+  END IF;
+
+  RETURN nq.concluir(p_op, CASE
+    WHEN cardinality(conceptos) = 0 THEN 'Abonaste a ' || tarjeta
+    WHEN tarjetas[1] IS NOT NULL AND tarjetas[1] = ALL (tarjetas) THEN 'Pagaste ' || tarjetas[1]
+    WHEN cardinality(conceptos) = 1 THEN 'Pagaste ' || conceptos[1]
+    ELSE 'Pagaste ' || cardinality(conceptos) || ' cosas' END, suma, efectos);
+END $$;
+
+-- "Ya lo había pagado": quita algo vencido de la lista sin cargarlo a esta quincena.
+CREATE FUNCTION public.cerrar_vencido(p_op uuid, p_datos jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = public AS $$
+DECLARE
+  previo jsonb := nq.apartar(p_op, 'cerrar_vencido', p_datos);
+  uno    jsonb;
+BEGIN
+  IF previo IS NOT NULL THEN RETURN previo; END IF;
+  PERFORM nq.bloquear(p_datos ->> 'tipo', (p_datos ->> 'id')::uuid);
+  uno := nq.pagar_uno(p_op, nq.quincena_actual(), p_datos ->> 'tipo', (p_datos ->> 'id')::uuid,
+                      nq.leer_fecha(p_datos ->> 'cubre'), NULL, TRUE, TRUE);
+  RETURN nq.concluir(p_op, 'Ya estaba pagado: ' || (uno ->> 'concepto'), (uno ->> 'monto')::numeric, uno -> 'efectos');
+END $$;
+
+-- ═════════════════════════════════════════════════════════════════════════════
 -- Permisos. Va al final: una función nueva nace abierta para PUBLIC y para anon.
 -- ═════════════════════════════════════════════════════════════════════════════
 DO $$
@@ -988,7 +1288,8 @@ BEGIN
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'nq'
         OR (n.nspname = 'public' AND p.proname = ANY (ARRAY[
-          'pareja', 'registrar', 'deshacer', 'asegurar_periodo', 'preparar_quincena', 'quincena']))
+          'pareja', 'registrar', 'deshacer', 'asegurar_periodo', 'preparar_quincena', 'quincena',
+          'pagar', 'cerrar_vencido']))
   LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon', f.firma);
     IF f.nspname = 'nq' AND f.proname = ANY (cerradas) THEN

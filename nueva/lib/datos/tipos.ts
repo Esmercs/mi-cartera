@@ -107,3 +107,21 @@ export interface Quincena {
     gastos: { concepto: string; monto: number; fecha: string; quien: string }[];
   };
 }
+
+export interface Pago {
+  /** Último día de la quincena que se está viendo. */
+  periodo: string;
+  pagos: {
+    tipo: Pendiente["tipo"];
+    id: string;
+    cubre: string;
+    /** Lo que salió de mi cuenta. */
+    monto: number;
+    /** "Este fue el total", aunque sea otra cantidad. Si no, queda pendiente lo que falte. */
+    es_total: boolean;
+  }[];
+  /** Lo que se pagó de más a una tarjeta. */
+  extra?: { card_id: string; monto: number };
+}
+
+export type Cierre = Pick<Pendiente, "tipo" | "id" | "cubre">;
