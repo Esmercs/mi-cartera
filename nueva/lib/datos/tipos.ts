@@ -125,3 +125,34 @@ export interface Pago {
 }
 
 export type Cierre = Pick<Pendiente, "tipo" | "id" | "cubre">;
+
+export interface Confirmacion {
+  /** Último día de la quincena que se está viendo. */
+  periodo: string;
+  /** La cantidad que se ve en pantalla. Si ya cambió, no se guarda nada. */
+  neto: number;
+  /** Solo algunas líneas, o null para saldar todo. */
+  lineas: Pick<Cuenta, "tipo" | "id">[] | null;
+}
+
+export interface Movimiento {
+  op: string;
+  tipo: "registrar" | "pagar" | "confirmar" | "cerrar_vencido";
+  resumen: string;
+  monto: number;
+  fecha: string;
+  /** Con qué se registró, para corregirlo. Solo en los de tipo "registrar". */
+  registro: Registro | null;
+  deshecho: boolean;
+}
+
+export interface Opciones {
+  hoy: string;
+  tarjetas: { id: string; nombre: string; tipo: "credito" | "debito" }[];
+  pareja: { id: string; nombre: string };
+  /** Qué porcentaje de lo compartido le toca a la otra persona. */
+  pct_pareja: number;
+  /** Lo que ya he escrito antes, lo más reciente primero. */
+  conceptos: { concepto: string; categoria: Categoria }[];
+  diversion: { presupuesto: number; gastado: number };
+}

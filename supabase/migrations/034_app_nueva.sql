@@ -405,6 +405,10 @@ CREATE FUNCTION public.deshacer(p_op uuid) RETURNS jsonb LANGUAGE plpgsql SET se
 DECLARE
   o app_operations;
 BEGIN
+  IF EXISTS (SELECT 1 FROM app_operations WHERE id = p_op AND owner_id = auth.uid() AND kind = 'confirmar') THEN
+    PERFORM nq.deshacer_confirmacion(p_op);
+    RETURN jsonb_build_object('op', p_op);
+  END IF;
   SELECT * INTO o FROM app_operations WHERE id = p_op AND owner_id = auth.uid() FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'NQ_NO_EXISTE'; END IF;
   IF o.undone_at IS NULL THEN
@@ -1275,27 +1279,205 @@ BEGIN
 END $$;
 
 -- ═════════════════════════════════════════════════════════════════════════════
+-- 8. "Ya me pagó"
+-- ═════════════════════════════════════════════════════════════════════════════
+
+-- Con permisos propios, porque al saldar también se escribe en las filas de la otra persona. Solo
+-- confirma quien recibe: para saldar todo hay que tener el neto a favor; para una línea, esa línea.
+CREATE FUNCTION public.confirmar_recibido(p_op uuid, p_datos jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  previo  jsonb;
+  fin     date := quincena_end(nq.leer_fecha(p_datos ->> 'periodo'));
+  pedidas jsonb := nullif(p_datos -> 'lineas', 'null');
+  yo      text := nq.yo();
+  otro    text := nq.otro();
+  otro_id uuid := (pareja() ->> 'id')::uuid;
+  k       record;
+  d       inter_person_debts;
+  efectos jsonb := '[]';
+  neto    numeric := 0;
+  cuantas int := 0;
+  unica   text;
+  deudor  text;
+  pagadas int;
+  acabo   boolean;
+BEGIN
+  IF yo IS NULL OR otro_id IS NULL THEN RAISE EXCEPTION 'NQ_SIN_ACCESO'; END IF;
+  previo := nq.apartar(p_op, 'confirmar', p_datos);
+  IF previo IS NOT NULL THEN RETURN previo; END IF;
+  IF fin IS NULL THEN RAISE EXCEPTION 'NQ_FECHA'; END IF;
+
+  -- De uno en uno: si los dos confirman a la vez, el segundo ve lo que hizo el primero.
+  PERFORM pg_advisory_xact_lock(hashtext('nq.cuentas'));
+
+  FOR k IN
+    SELECT c.* FROM nq.cuentas(fin) c
+     WHERE c.estado = 'pendiente'
+       AND (pedidas IS NULL OR pedidas @> jsonb_build_array(jsonb_build_object('tipo', c.tipo, 'id', c.id)))
+     ORDER BY c.tipo, c.id
+  LOOP
+    IF pedidas IS NOT NULL AND k.acreedor <> 'yo' THEN RAISE EXCEPTION 'NQ_NO_TE_TOCA'; END IF;
+    cuantas := cuantas + 1;
+    unica := k.concepto;
+    neto := neto + CASE k.acreedor WHEN 'yo' THEN k.monto ELSE -k.monto END;
+    deudor := CASE k.acreedor WHEN 'yo' THEN otro ELSE yo END;
+
+    IF k.tipo = 'fijo' THEN
+      efectos := efectos || nq.insertar('internal_debt_settlements', jsonb_build_object(
+        'recurring_expense_id', k.id, 'period_date', fin, 'payer', deudor, 'amount', k.monto,
+        'paid_at', nq.hoy(), 'paid_by_user_id', auth.uid(), 'notes', nq.marca()));
+    ELSIF k.tipo = 'credito' THEN
+      efectos := efectos || nq.insertar('credit_settlements', jsonb_build_object(
+        'credit_id', k.id, 'period_date', fin, 'payer', deudor, 'amount', k.monto,
+        'paid_at', nq.hoy(), 'paid_by_user_id', auth.uid(), 'notes', nq.marca()));
+    ELSE
+      -- Igual que components/shared/mark-debt-paid-button.tsx: avanza una cuota o se cierra.
+      SELECT * INTO d FROM inter_person_debts WHERE id = k.id AND NOT is_paid FOR UPDATE;
+      IF NOT FOUND THEN RAISE EXCEPTION 'NQ_CAMBIO'; END IF;
+      pagadas := COALESCE(d.paid_installments, 0) + CASE WHEN d.total_installments IS NULL THEN 0 ELSE 1 END;
+      acabo := d.total_installments IS NULL OR pagadas >= d.total_installments;
+      efectos := efectos
+        || nq.actualizar('inter_person_debts', d.id, jsonb_build_object(
+             'paid_installments', pagadas, 'is_paid', acabo, 'paid_at', CASE WHEN acabo THEN nq.hoy() END,
+             'due_date', CASE WHEN acabo THEN d.due_date ELSE (d.due_date + interval '1 month')::date END))
+        -- Que a quien pagó no le suba lo libre: ese dinero sí salió.
+        || nq.insertar('period_payments', jsonb_build_object(
+             'period_id', nq.periodo_de(d.debtor_id, nq.hoy()),
+             'concept', 'Pago a ' || initcap(CASE k.acreedor WHEN 'yo' THEN yo ELSE otro END) || ': ' || d.concept,
+             'amount', k.monto, 'payment_type', 'extra', 'paid_at', nq.hoy(),
+             'covers_period_date', nq.quincena_actual(), 'closes_item', TRUE, 'operation_id', p_op));
+    END IF;
+  END LOOP;
+
+  IF cuantas = 0 THEN RAISE EXCEPTION 'NQ_YA_PAGADO'; END IF;
+  IF neto IS DISTINCT FROM round((p_datos ->> 'neto')::numeric, 2)
+     OR cuantas <> COALESCE(jsonb_array_length(pedidas), cuantas) THEN
+    RAISE EXCEPTION 'NQ_CAMBIO';
+  END IF;
+  IF neto < 0 THEN RAISE EXCEPTION 'NQ_NO_TE_TOCA'; END IF;
+
+  RETURN nq.concluir(p_op, CASE
+    WHEN neto = 0 THEN 'Quedaron a mano'
+    WHEN pedidas IS NULL THEN initcap(otro) || ' te pagó'
+    WHEN cuantas = 1 THEN initcap(otro) || ' te pagó ' || unica
+    ELSE initcap(otro) || ' te pagó ' || cuantas || ' cosas' END, neto, efectos);
+EXCEPTION WHEN unique_violation THEN
+  -- La app vieja saldó lo mismo en este instante.
+  RAISE EXCEPTION 'NQ_CAMBIO';
+END $$;
+
+-- Deshacer una confirmación también toca filas de la otra persona. Sus efectos los escribió
+-- confirmar_recibido(), porque nadie más puede guardar un movimiento de ese tipo.
+CREATE FUNCTION nq.deshacer_confirmacion(p_op uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  o app_operations;
+BEGIN
+  SELECT * INTO o FROM app_operations
+   WHERE id = p_op AND owner_id = auth.uid() AND kind = 'confirmar' AND nq.yo() IS NOT NULL FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NQ_NO_EXISTE'; END IF;
+  IF o.undone_at IS NULL THEN
+    PERFORM nq.deshacer_efectos(p_op, o.effects);
+    UPDATE app_operations SET undone_at = now() WHERE id = p_op;
+  END IF;
+END $$;
+
+-- ═════════════════════════════════════════════════════════════════════════════
+-- 9. Corregir, movimientos y ajustes
+-- ═════════════════════════════════════════════════════════════════════════════
+
+CREATE FUNCTION public.corregir(p_viejo uuid, p_op uuid, p_datos jsonb) RETURNS jsonb
+LANGUAGE plpgsql SET search_path = public AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM app_operations o WHERE o.id = p_viejo AND o.owner_id = auth.uid() AND o.kind = 'registrar'
+       -- Si ya está borrado, solo vale como repetición de esta misma corrección.
+       AND (o.undone_at IS NULL OR EXISTS (SELECT 1 FROM app_operations n WHERE n.id = p_op AND n.owner_id = auth.uid()))
+  ) THEN
+    RAISE EXCEPTION 'NQ_NO_EXISTE';
+  END IF;
+  PERFORM deshacer(p_viejo);
+  RETURN registrar(p_op, p_datos);
+END $$;
+
+CREATE FUNCTION public.movimientos(p_limite int) RETURNS jsonb LANGUAGE sql STABLE SET search_path = public AS $$
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'op', m.id, 'tipo', m.kind, 'resumen', m.summary, 'monto', m.amount, 'fecha', m.dia,
+           -- Con su fecha, para que al corregirlo no cambie de quincena.
+           'registro', CASE m.kind WHEN 'registrar' THEN jsonb_build_object('fecha', m.dia) || m.payload END,
+           'deshecho', m.undone_at IS NOT NULL) ORDER BY m.created_at DESC), '[]')
+    FROM (SELECT o.*, (o.created_at AT TIME ZONE 'America/Mexico_City')::date AS dia
+            FROM app_operations o WHERE o.owner_id = auth.uid()
+           ORDER BY o.created_at DESC LIMIT LEAST(GREATEST(p_limite, 0), 500)) m
+$$;
+
+CREATE FUNCTION public.opciones_registro() RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = public AS $$
+BEGIN
+  IF nq.yo() IS NULL THEN RAISE EXCEPTION 'NQ_SIN_ACCESO'; END IF;
+  RETURN jsonb_build_object(
+    'hoy', nq.hoy(),
+    'tarjetas', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                    'id', c.id, 'nombre', c.name, 'tipo', CASE c.card_type WHEN 'credit' THEN 'credito' ELSE 'debito' END)
+                    ORDER BY c.card_type, c.name), '[]')
+                   FROM cards c
+                  WHERE c.is_active AND c.card_type IN ('credit', 'debit') AND nq.lo_veo(c.owner_id, c.ownership)),
+    'pareja', pareja(),
+    'pct_pareja', nq.porcentaje(nq.otro()),
+    'conceptos', (SELECT COALESCE(jsonb_agg(jsonb_build_object('concepto', u.concept, 'categoria', u.category) ORDER BY u.created_at DESC), '[]')
+                    FROM (SELECT * FROM (
+                            SELECT DISTINCT ON (lower(t.concept)) t.* FROM (
+                              SELECT concept, COALESCE(category, 'otros') AS category, created_at FROM card_expenses
+                               WHERE owner_id = auth.uid() AND expense_type = 'compra' AND source NOT LIKE 'recurring-%'
+                              UNION ALL
+                              SELECT concept, COALESCE(category, 'otros'), created_at FROM recurring_expenses
+                               WHERE ownership IN ('shared', nq.yo())
+                              UNION ALL
+                              SELECT concept, 'diversion', created_at FROM fun_expenses WHERE registered_by = auth.uid()
+                            ) t ORDER BY lower(t.concept), t.created_at DESC) v
+                           ORDER BY v.created_at DESC LIMIT 200) u),
+    'diversion', nq.diversion(nq.quincena_actual()) - 'gastos');
+END $$;
+
+CREATE FUNCTION public.guardar_ingreso(p_mensual numeric) RETURNS void LANGUAGE plpgsql SET search_path = public AS $$
+DECLARE
+  mensual numeric := nq.leer_monto(p_mensual::text);
+  periodo uuid;
+BEGIN
+  IF nq.yo() IS NULL THEN RAISE EXCEPTION 'NQ_SIN_ACCESO'; END IF;
+  INSERT INTO income_config (owner_id, amount, valid_from) VALUES (auth.uid(), mensual, nq.hoy())
+  ON CONFLICT (owner_id, valid_from) DO UPDATE SET amount = excluded.amount;
+  periodo := nq.periodo_de(auth.uid(), nq.hoy());
+  UPDATE periods SET income = round(mensual / 2, 2), budget_fijos = round(mensual / 2, 2) WHERE id = periodo;
+END $$;
+
+CREATE FUNCTION public.cambiar_presupuesto(p_monto numeric) RETURNS void LANGUAGE plpgsql SET search_path = public AS $$
+DECLARE
+  monto numeric := nq.leer_monto(p_monto::text);
+  presupuesto uuid;
+BEGIN
+  IF nq.yo() IS NULL THEN RAISE EXCEPTION 'NQ_SIN_ACCESO'; END IF;
+  presupuesto := nq.presupuesto_de(nq.hoy());
+  UPDATE fun_budget_periods SET base_budget = monto WHERE id = presupuesto;
+END $$;
+
+-- ═════════════════════════════════════════════════════════════════════════════
 -- Permisos. Va al final: una función nueva nace abierta para PUBLIC y para anon.
 -- ═════════════════════════════════════════════════════════════════════════════
 DO $$
 DECLARE
   f record;
-  -- Las que se saltan las reglas de acceso y solo llaman otras funciones con permisos propios.
-  cerradas text[] := ARRAY[]::text[];
 BEGIN
   FOR f IN
-    SELECT p.oid::regprocedure AS firma, p.proname, n.nspname
+    SELECT p.oid::regprocedure AS firma
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'nq'
         OR (n.nspname = 'public' AND p.proname = ANY (ARRAY[
           'pareja', 'registrar', 'deshacer', 'asegurar_periodo', 'preparar_quincena', 'quincena',
-          'pagar', 'cerrar_vencido']))
+          'pagar', 'cerrar_vencido', 'confirmar_recibido', 'corregir', 'movimientos', 'opciones_registro',
+          'guardar_ingreso', 'cambiar_presupuesto']))
   LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon', f.firma);
-    IF f.nspname = 'nq' AND f.proname = ANY (cerradas) THEN
-      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM authenticated', f.firma);
-    ELSE
-      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated', f.firma);
-    END IF;
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated', f.firma);
   END LOOP;
 END $$;

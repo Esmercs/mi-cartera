@@ -1,12 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
-import type { Pago, Pendiente, Quincena, Registro, Resultado } from "@/lib/datos/tipos";
-import { crearBase, ids, type Base, type Persona } from "./arnes";
+import type { Quincena, Resultado } from "@/lib/datos/tipos";
+import { crearBase, ids, type Base } from "./arnes";
+import { acciones, DIC, ENE, ENE30, libre } from "./ayudas";
 import { BBVA, registro } from "./casos";
-
-const DIC = "2026-12-30";
-const ENE = "2027-01-14";
-const ENE30 = "2027-01-30";
 
 let b: Base;
 beforeEach(async () => {
@@ -14,42 +11,10 @@ beforeEach(async () => {
   return () => b.cerrar();
 });
 
-const ver = (quien: Persona = "lalo", fin = DIC) => b.rpc<Quincena>(quien, "quincena", { p_fin: fin });
-const registrar = (datos: Registro, quien: Persona = "lalo", op: string = randomUUID()) =>
-  b.rpc<Resultado>(quien, "registrar", { p_op: op, p_datos: datos });
-const pagar = (datos: Pago, quien: Persona = "lalo", op: string = randomUUID()) =>
-  b.rpc<Resultado>(quien, "pagar", { p_op: op, p_datos: datos });
-const deshacer = (op: string, quien: Persona = "lalo") => b.rpc(quien, "deshacer", { p_op: op });
-
-async function pendiente(concepto: string, fin = DIC, quien: Persona = "lalo"): Promise<Pendiente> {
-  const p = (await ver(quien, fin)).pendientes.find((x) => x.concepto === concepto);
-  if (!p) throw new Error(`No está pendiente: ${concepto}`);
-  return p;
-}
-/** Paga algo de la lista. Sin monto, completo. */
-async function pagarEsto(
-  concepto: string,
-  { monto, falta = false, fin = DIC, quien = "lalo" as Persona }: { monto?: number; falta?: boolean; fin?: string; quien?: Persona } = {},
-) {
-  const { tipo, id, cubre, monto: todo } = await pendiente(concepto, fin, quien);
-  return pagar({ periodo: fin, pagos: [{ tipo, id, cubre, monto: monto ?? todo, es_total: !falta }] }, quien);
-}
+const { ver, registrar, pagar, deshacer, pendiente, pagarEsto, credito } = acciones(() => b);
 const buscar = (q: Quincena, concepto: string) => q.pendientes.filter((p) => p.concepto === concepto);
 const cuentas = (q: Quincena, concepto: string) =>
   q.cuentas.filter((c) => c.concepto === concepto).map((c) => [c.tipo, c.monto, c.acreedor, c.estado]);
-const libre = (q: Quincena) => {
-  const suma = (n: number[]) => n.reduce((a, x) => a + x, 0);
-  return (
-    Math.round(
-      (q.ingreso -
-        suma(q.pagado.map((p) => p.mi_parte)) -
-        suma(q.pendientes.map((p) => p.mi_parte)) -
-        suma(q.cuentas.filter((c) => c.estado === "pendiente" && c.acreedor === "otro").map((c) => c.monto))) *
-        100,
-    ) / 100
-  );
-};
-
 const pagos = () =>
   b.admin(
     `select p.period_date, pp.concept, pp.amount, pp.card_id, pp.payment_type, pp.paid_at, pp.covers_period_date, pp.closes_item
@@ -69,17 +34,6 @@ const saldo = async (tarjeta: string = ids.bbva) =>
       [tarjeta],
     )
   )[0].s;
-const credito = async (de: string, paga: string, saldoInicial: number, dueno: string | null = null, tasa = 0) =>
-  (
-    await b.admin<{ id: string }>(
-      `with c as (insert into credits (owner_id, ownership, paid_by, name, principal, annual_rate, term_months, monthly_payment, payment_day, started_at, created_at)
-         values ($1, $2, $3, 'Carro', 10000, $4, 10, 1000, 15, '2026-11-01', '2026-11-01') returning id)
-       insert into credit_movements (credit_id, kind, amount, effective_date) select id, 'disbursement', $5, '2026-11-01' from c
-       returning credit_id as id`,
-      [dueno, de, paga, tasa, saldoInicial],
-    )
-  )[0].id;
-
 describe("pagar un fijo", () => {
   test("la renta completa: de lo mío salen 4,560 y Ale me sigue debiendo 1,440", async () => {
     expect((await pagarEsto("Renta")).resumen).toBe("Pagaste Renta");
