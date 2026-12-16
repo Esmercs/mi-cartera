@@ -39,6 +39,7 @@ export interface Base {
 const SERVIDOR = "postgres://localhost:5432";
 const HOY = "2026-12-16";
 const CANDADO = 734_034;
+const ULTIMA_DE_LA_VIEJA = 33;
 const MIGRACIONES = fileURLToPath(new URL("../../../supabase/migrations/", import.meta.url));
 const leer = (nombre: string) => readFileSync(new URL(nombre, import.meta.url), "utf8");
 
@@ -86,18 +87,26 @@ async function enServidor<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
 }
 
 /** Arma una vez la base con las migraciones y el escenario; las demás se copian de ella. */
-async function plantilla(servidor: pg.Client, hasta: number): Promise<string> {
+async function plantilla(servidor: pg.Client, hasta: number, segunRepo: boolean): Promise<string> {
   const migraciones = readdirSync(MIGRACIONES)
     .filter((f) => /^\d{3}_.*\.sql$/.test(f) && Number(f.slice(0, 3)) <= hasta)
     .sort()
     .map((f) => ({ archivo: f, sql: readFileSync(MIGRACIONES + f, "utf8") }));
+  // La base real difiere un poco del repositorio; lo nuevo se prueba sobre una igual a ella.
+  const corte = migraciones.findIndex((m) => Number(m.archivo.slice(0, 3)) > ULTIMA_DE_LA_VIEJA);
+  if (!segunRepo) {
+    migraciones.splice(corte < 0 ? migraciones.length : corte, 0, {
+      archivo: "033_produccion.sql",
+      sql: leer("produccion.sql"),
+    });
+  }
   const previo = leer("supabase-falso.sql");
   const escenario = leer("escenario.sql");
   const huella = createHash("sha256")
     .update(JSON.stringify([HOY, previo, migraciones, escenario]))
     .digest("hex")
     .slice(0, 12);
-  const prefijo = `nq_plantilla_${hasta}_`;
+  const prefijo = `nq_plantilla_${hasta}${segunRepo ? "r" : ""}_`;
   const nombre = prefijo + huella;
 
   const { rows } = await servidor.query("select datname from pg_database where datname like $1", [
@@ -129,12 +138,19 @@ async function plantilla(servidor: pg.Client, hasta: number): Promise<string> {
   return nombre;
 }
 
-export async function crearBase({ hasta = 999 }: { hasta?: number } = {}): Promise<Base> {
+interface Opciones {
+  /** Última migración que se aplica. */
+  hasta?: number;
+  /** Solo lo que dice el repositorio, sin los ajustes de la base real. */
+  segunRepo?: boolean;
+}
+
+export async function crearBase({ hasta = 999, segunRepo = false }: Opciones = {}): Promise<Base> {
   const nombre = `nq_prueba_${randomBytes(6).toString("hex")}`;
   await enServidor(async (s) => {
     // Un candado, porque varios archivos de prueba corren a la vez.
     await s.query("select pg_advisory_lock($1)", [CANDADO]);
-    const origen = await plantilla(s, hasta);
+    const origen = await plantilla(s, hasta, segunRepo);
     await s.query(`create database "${nombre}" template "${origen}"`);
     await s.query(`alter database "${nombre}" set nq.hoy = '${HOY}'`);
   });

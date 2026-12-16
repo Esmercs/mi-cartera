@@ -596,6 +596,7 @@ El identificador `op` se crea en el teléfono al abrir la acción, no al tocar, 
 
 **Cada paso marcado con (permiso) espera un sí de Eduardo para ese paso.**
 
+- [ ] **Step 0 (aprobación):** Pedido por Eduardo el 2026-12-16: mostrarle el rediseño en pantalla, con la app corriendo y datos inventados, y esperar su visto bueno. Sin él no se toca la base real ni se publica.
 - [ ] **Step 1:** Revisión completa de la rama con superpowers:requesting-code-review. Corregir lo que bloquee.
 - [ ] **Step 2 (permiso):** Respaldar la base real con `npx supabase db dump --linked`, esquema y datos, en una carpeta fuera del repositorio que elija Eduardo. Comprobar que los archivos no están vacíos y que el respaldo se restaura en una base local temporal; borrar esa base al terminar.
 - [ ] **Step 3:** En esa restauración, antes de borrarla: aplicar la 034 y comparar `netoVieja` y `saldoTarjetaVieja` antes y después, para Lalo y Ale. Expected: idénticos. Reportar solo si coinciden, sin montos. La comprobación usa datos reales, así que va incluida en el permiso del paso 2.

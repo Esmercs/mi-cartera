@@ -6,7 +6,8 @@ let b: Base;
 afterEach(async () => b?.cerrar());
 
 test("aplica las 33 migraciones y respeta los permisos", async () => {
-  b = await crearBase({ hasta: 33 });
+  b = await crearBase({ hasta: 33, segunRepo: true });
+  expect(await b.como("ale", "select id from profiles where id <> auth.uid()")).toEqual([]);
   expect(
     await b.como("lalo", "select lalo_pct::int, ale_pct::int from get_split_percentages()"),
   ).toEqual([{ lalo_pct: 76, ale_pct: 24 }]);
@@ -15,9 +16,16 @@ test("aplica las 33 migraciones y respeta los permisos", async () => {
   );
 });
 
-test("documenta los dos problemas actuales de acceso", async () => {
+test("documenta los problemas actuales de acceso", async () => {
   b = await crearBase({ hasta: 33 });
-  expect(await b.como("ale", "select id from profiles where id <> auth.uid()")).toEqual([]);
+  await expect(
+    b.como(
+      "ale",
+      `insert into recurring_expenses (ownership, concept, total_amount, interval_type)
+       values ('shared', 'Agua', 300, 'mensual')`,
+    ),
+  ).rejects.toThrow(/row-level security/);
+  await expect(b.como("ale", "select * from projections")).rejects.toThrow(/does not exist/);
   expect(
     await b.como("lalo", "select id from recurring_expenses where id = $1", [b.ids.secreto]),
   ).toHaveLength(1);
