@@ -46,3 +46,64 @@ export interface Resultado {
   op: string;
   resumen: string;
 }
+
+/** Algo que sale de mi cuenta y todavía no pago. */
+export interface Pendiente {
+  tipo: "cuota" | "fijo" | "credito" | "futuro";
+  id: string;
+  concepto: string;
+  /** La quincena a la que pertenece. */
+  cubre: string;
+  vence: string;
+  vencido: boolean;
+  /** Lo que sale de mi cuenta: mi_parte + parte_otro. */
+  monto: number;
+  mi_parte: number;
+  parte_otro: number;
+  card_id: string | null;
+  tarjeta: string | null;
+  tarjeta_credito: boolean;
+  /** De una compra a meses: "3 de 12". */
+  cuota: number | null;
+  cuotas: number | null;
+}
+
+export interface Pagado {
+  id: string;
+  concepto: string;
+  tarjeta: string | null;
+  mi_parte: number;
+  fecha: string;
+  /** El movimiento que lo creó, si lo puedo deshacer. */
+  op: string | null;
+  origen: "yo" | "otro" | "anterior";
+}
+
+export interface Cuenta {
+  tipo: "fijo" | "credito" | "deuda";
+  id: string;
+  concepto: string;
+  monto: number;
+  acreedor: "yo" | "otro";
+  estado: "pendiente" | "saldada" | "proxima";
+}
+
+export interface Quincena {
+  hoy: string;
+  inicio: string;
+  fin: string;
+  es_actual: boolean;
+  ingreso: number;
+  yo: "lalo" | "ale";
+  pareja: { id: string; nombre: string };
+  pendientes: Pendiente[];
+  pagado: Pagado[];
+  cuentas: Cuenta[];
+  /** Lo que quedó sin saldar antes. Positivo: me deben. `fin` es la quincena más antigua. */
+  anteriores: { fin: string; neto: number } | null;
+  diversion: {
+    presupuesto: number;
+    gastado: number;
+    gastos: { concepto: string; monto: number; fecha: string; quien: string }[];
+  };
+}
