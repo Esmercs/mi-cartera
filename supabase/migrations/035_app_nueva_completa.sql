@@ -81,7 +81,7 @@ LANGUAGE sql STABLE SET search_path = public AS $$
   todas AS (
     SELECT c.id, c.name, CASE c.card_type WHEN 'credit' THEN 'credito' WHEN 'cash' THEN 'efectivo' ELSE 'debito' END AS tipo,
            nullif(btrim(c.last_four), '') AS ultimos, c.credit_limit, c.is_active IS NOT FALSE AS activa
-      FROM cards c WHERE nq.lo_veo(c.owner_id, c.ownership)
+      FROM cards c WHERE nq.me_toca(c.ownership)
     UNION ALL
     SELECT NULL, 'Sin tarjeta', 'efectivo', NULL, 0, FALSE
   )
@@ -100,7 +100,7 @@ LANGUAGE sql STABLE SET search_path = public AS $$
          CASE WHEN c.ownership = 'shared' THEN nq.parte(c.monthly_payment, nq.yo()) ELSE c.monthly_payment END,
          c.payment_day, CASE c.ownership WHEN 'shared' THEN 'dos' ELSE 'mio' END, nq.quien_paga(c.ownership, c.paid_by)
     FROM credits c CROSS JOIN LATERAL (SELECT nq.saldo_credito(c.id) AS saldo) s
-   WHERE c.is_active AND nq.lo_veo(c.owner_id, c.ownership)
+   WHERE c.is_active AND nq.me_toca(c.ownership)
 $$;
 
 CREATE FUNCTION public.tarjetas() RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = public AS $$
@@ -213,7 +213,7 @@ DECLARE
   e       jsonb;
 BEGIN
   IF previo IS NOT NULL THEN RETURN previo; END IF;
-  SELECT * INTO t FROM cards WHERE id = (p_datos ->> 'id')::uuid AND nq.lo_veo(owner_id, ownership) FOR UPDATE;
+  SELECT * INTO t FROM cards WHERE id = (p_datos ->> 'id')::uuid AND nq.me_toca(ownership) FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'NQ_NO_EXISTE'; END IF;
   falta := saldo - nq.saldo_tarjeta(t.id);
   IF falta <> 0 THEN
@@ -277,7 +277,7 @@ BEGIN
     FROM card_expense_installments x WHERE x.expense_id = g.id;
 
   IF tarjeta IS DISTINCT FROM g.card_id AND NOT EXISTS (
-    SELECT 1 FROM cards c WHERE c.id = tarjeta AND c.is_active AND c.card_type = 'credit') THEN
+    SELECT 1 FROM cards c WHERE c.id = tarjeta AND c.is_active AND c.card_type = 'credit' AND nq.me_toca(c.ownership)) THEN
     RAISE EXCEPTION 'NQ_TARJETA';
   END IF;
 
@@ -370,7 +370,7 @@ BEGIN
   END IF;
 
   saldo := nq.leer_saldo(p_datos ->> 'saldo');
-  SELECT * INTO c FROM credits WHERE id = cual AND is_active AND nq.lo_veo(owner_id, ownership) FOR UPDATE;
+  SELECT * INTO c FROM credits WHERE id = cual AND is_active AND nq.me_toca(ownership) FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'NQ_NO_EXISTE'; END IF;
   IF nq.quien_paga(c.ownership, c.paid_by) = 'otro' THEN RAISE EXCEPTION 'NQ_LO_PAGA_OTRO'; END IF;
   PERFORM nq.devengar_intereses();
@@ -417,7 +417,7 @@ DECLARE
   efectos jsonb := '[]';
 BEGIN
   IF previo IS NOT NULL THEN RETURN previo; END IF;
-  SELECT * INTO c FROM credits WHERE id = (p_datos ->> 'id')::uuid AND is_active AND nq.lo_veo(owner_id, ownership) FOR UPDATE;
+  SELECT * INTO c FROM credits WHERE id = (p_datos ->> 'id')::uuid AND is_active AND nq.me_toca(ownership) FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'NQ_NO_EXISTE'; END IF;
   PERFORM nq.devengar_intereses();
   saldo := nq.saldo_credito(c.id);
@@ -468,11 +468,11 @@ BEGIN
       'medio', jsonb_build_object('card_id', c.id, 'tipo',
         CASE WHEN c.id IS NULL THEN 'efectivo' WHEN c.card_type = 'credit' THEN 'credito' ELSE 'debito' END),
       'tarjeta', c.name, 'fecha_cargo', CASE WHEN r.card_id IS NOT NULL THEN r.next_charge_date END,
-      -- Con una tarjeta que no veo, es de la otra persona.
+      -- Con una tarjeta que no es mía, es de la otra persona.
       'editable', nq.quien_paga(r.ownership, r.paid_by) <> 'otro' AND (r.card_id IS NULL OR c.id IS NOT NULL))
       ORDER BY lower(r.concept)), '[]')
-    FROM recurring_expenses r LEFT JOIN cards c ON c.id = r.card_id
-   WHERE r.is_active AND nq.lo_veo(r.owner_id, r.ownership));
+    FROM recurring_expenses r LEFT JOIN cards c ON c.id = r.card_id AND nq.me_toca(c.ownership)
+   WHERE r.is_active AND nq.me_toca(r.ownership));
 END $$;
 
 CREATE FUNCTION public.guardar_fijo(p_op uuid, p_datos jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = public AS $$
@@ -487,7 +487,7 @@ DECLARE
   nuevo   numeric;
 BEGIN
   IF previo IS NOT NULL THEN RETURN previo; END IF;
-  SELECT * INTO r FROM recurring_expenses WHERE id = (p_datos ->> 'id')::uuid AND is_active FOR UPDATE;
+  SELECT * INTO r FROM recurring_expenses WHERE id = (p_datos ->> 'id')::uuid AND is_active AND nq.me_toca(ownership) FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'NQ_NO_EXISTE'; END IF;
   IF nq.quien_paga(r.ownership, r.paid_by) = 'otro' THEN RAISE EXCEPTION 'NQ_LO_PAGA_OTRO'; END IF;
   fila := nq.fila_fijo(p_datos, r);
@@ -611,7 +611,7 @@ BEGIN
     INTO r
     FROM inter_person_debts d
     LEFT JOIN card_expenses e ON e.inter_person_debt_id = d.id
-    LEFT JOIN cards c ON c.id = e.card_id
+    LEFT JOIN cards c ON c.id = e.card_id AND nq.me_toca(c.ownership)
    WHERE d.id = p_id AND d.creditor_id = auth.uid() LIMIT 1;
   IF r IS NULL THEN RAISE EXCEPTION 'NQ_NO_EXISTE'; END IF;
   RETURN r;
@@ -712,11 +712,11 @@ BEGIN
   IF previo IS NOT NULL THEN RETURN previo; END IF;
   CASE que
   WHEN 'tarjeta' THEN
-    SELECT * INTO t FROM cards WHERE id = cual AND is_active FOR UPDATE;
+    SELECT * INTO t FROM cards WHERE id = cual AND is_active AND nq.me_toca(ownership) FOR UPDATE;
     nombre := t.name;
     IF t.id IS NOT NULL THEN efectos := efectos || nq.actualizar('cards', cual, '{"is_active": false}'); END IF;
   WHEN 'fijo' THEN
-    SELECT * INTO r FROM recurring_expenses WHERE id = cual AND is_active FOR UPDATE;
+    SELECT * INTO r FROM recurring_expenses WHERE id = cual AND is_active AND nq.me_toca(ownership) FOR UPDATE;
     nombre := r.concept;
     monto := r.total_amount;
     IF r.id IS NOT NULL THEN
@@ -724,7 +724,7 @@ BEGIN
       efectos := efectos || nq.asentar('fijo', cual, NULL) || nq.actualizar('recurring_expenses', cual, '{"is_active": false}');
     END IF;
   WHEN 'credito' THEN
-    SELECT * INTO c FROM credits WHERE id = cual AND is_active FOR UPDATE;
+    SELECT * INTO c FROM credits WHERE id = cual AND is_active AND nq.me_toca(ownership) FOR UPDATE;
     nombre := c.name;
     IF c.id IS NOT NULL THEN
       IF nq.quien_paga(c.ownership, c.paid_by) = 'otro' THEN RAISE EXCEPTION 'NQ_LO_PAGA_OTRO'; END IF;

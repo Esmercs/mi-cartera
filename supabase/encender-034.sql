@@ -8,22 +8,25 @@ BEGIN;
 -- 1. Las reglas de acceso.
 DROP POLICY IF EXISTS "cards_select" ON cards;
 CREATE POLICY "cards_select" ON cards FOR SELECT TO authenticated
-  USING (nq.lo_veo(owner_id, ownership));
+  USING (nq.lo_veo(owner_id, ownership)
+         -- La app vieja le enseña a Lalo con qué tarjeta de Ale es cada deuda entre los dos. Al dejarla, esto se quita.
+         OR (is_admin() AND EXISTS (SELECT 1 FROM inter_person_debts d
+                                     WHERE d.card_id = cards.id AND auth.uid() IN (d.creditor_id, d.debtor_id))));
 DROP POLICY IF EXISTS "cards_insert_approved" ON cards;
 CREATE POLICY "cards_insert_approved" ON cards FOR INSERT TO authenticated
-  WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY IF EXISTS "cards_update_own" ON cards;
 CREATE POLICY "cards_update_own" ON cards FOR UPDATE TO authenticated
-  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY IF EXISTS "recurring_select" ON recurring_expenses;
 CREATE POLICY "recurring_select" ON recurring_expenses FOR SELECT TO authenticated
   USING (nq.lo_veo(owner_id, ownership));
 DROP POLICY IF EXISTS "recurring_insert" ON recurring_expenses;
 CREATE POLICY "recurring_insert" ON recurring_expenses FOR INSERT TO authenticated
-  WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY IF EXISTS "recurring_update" ON recurring_expenses;
 CREATE POLICY "recurring_update" ON recurring_expenses FOR UPDATE TO authenticated
-  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY IF EXISTS "recurring_delete" ON recurring_expenses;
 CREATE POLICY "recurring_delete" ON recurring_expenses FOR DELETE TO authenticated
   USING (nq.lo_veo(owner_id, ownership));
@@ -32,10 +35,10 @@ CREATE POLICY "credits_select" ON credits FOR SELECT TO authenticated
   USING (nq.lo_veo(owner_id, ownership));
 DROP POLICY IF EXISTS "credits_insert" ON credits;
 CREATE POLICY "credits_insert" ON credits FOR INSERT TO authenticated
-  WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY IF EXISTS "credits_update" ON credits;
 CREATE POLICY "credits_update" ON credits FOR UPDATE TO authenticated
-  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY IF EXISTS "credits_delete" ON credits;
 CREATE POLICY "credits_delete" ON credits FOR DELETE TO authenticated
   USING (nq.lo_veo(owner_id, ownership));
@@ -61,10 +64,10 @@ CREATE POLICY "installment_select" ON installment_plans FOR SELECT TO authentica
   USING (nq.lo_veo(owner_id, ownership));
 DROP POLICY IF EXISTS "installment_insert" ON installment_plans;
 CREATE POLICY "installment_insert" ON installment_plans FOR INSERT TO authenticated
-  WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY IF EXISTS "installment_update" ON installment_plans;
 CREATE POLICY "installment_update" ON installment_plans FOR UPDATE TO authenticated
-  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY IF EXISTS "installment_delete" ON installment_plans;
 CREATE POLICY installment_delete ON installment_plans FOR DELETE TO authenticated
   USING (nq.lo_veo(owner_id, ownership));
@@ -81,6 +84,10 @@ CREATE POLICY debts_insert_deudor ON inter_person_debts FOR INSERT TO authentica
 DROP POLICY IF EXISTS "debts_delete_deudor" ON inter_person_debts;
 CREATE POLICY debts_delete_deudor ON inter_person_debts FOR DELETE TO authenticated
   USING (is_approved() AND debtor_id = auth.uid() AND created_by = auth.uid() AND is_paid IS NOT TRUE);
+DROP POLICY IF EXISTS card_expenses_cargo ON card_expenses;
+CREATE POLICY card_expenses_cargo ON card_expenses AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (source_id IS NULL OR source NOT LIKE 'recurring-%' OR nq.me_lo_cobran(source_id)
+              OR EXISTS (SELECT 1 FROM cards c WHERE c.id = card_expenses.card_id));
 DROP POLICY IF EXISTS "fun_budget_update" ON fun_budget_periods;
 CREATE POLICY "fun_budget_update" ON fun_budget_periods FOR UPDATE TO authenticated
   USING (is_approved());

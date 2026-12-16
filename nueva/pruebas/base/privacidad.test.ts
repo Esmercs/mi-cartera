@@ -54,6 +54,26 @@ describe("privacidad", () => {
     const losCreditos = async (quien: "lalo" | "ale") =>
       (await completa.rpc<{ creditos: { nombre: string }[] }>(quien, "tarjetas")).creditos.map((c) => c.nombre);
 
+    test("la tarjeta de Ale con una deuda entre los dos: Lalo ve cuál es, pero la app nueva no se la ofrece", async () => {
+      await completa.admin(`insert into cards (id, owner_id, ownership, name) values ('${TARJETA_ALE}', '${ids.ale}', 'ale', 'Rappi de Ale')`);
+      const leer = () => completa.como("lalo", "select name from cards where id = $1", [TARJETA_ALE]);
+      expect(await leer()).toEqual([]);
+      await completa.admin(
+        `insert into inter_person_debts (creditor_id, debtor_id, concept, amount, card_id) values ('${ids.ale}', '${ids.lalo}', 'Cena', 50, '${TARJETA_ALE}')`,
+      );
+      await completa.admin(`update recurring_expenses set card_id = '${TARJETA_ALE}' where concept = 'Renta'`);
+      expect(await leer()).toEqual([{ name: "Rappi de Ale" }]);
+      expect(await completa.como("lalo", "update cards set name = 'x' where id = $1 returning id", [TARJETA_ALE])).toEqual([]);
+      for (const fn of ["opciones_registro", "tarjetas", "fijos", "preparar_quincena"]) {
+        expect(JSON.stringify((await completa.rpc("lalo", fn)) ?? null), fn).not.toContain("Rappi de Ale");
+      }
+      const medio = { tipo: "credito", card_id: TARJETA_ALE };
+      await expect(
+        completa.rpc("lalo", "registrar", { p_op: randomUUID(), p_datos: { concepto: "Algo", monto: 10, categoria: "otros", de: "mio", como: "una_vez", medio } }),
+      ).rejects.toThrow(/^NQ_TARJETA/);
+      await expect(completa.rpc("lalo", "quitar", { p_op: randomUUID(), p_datos: { que: "tarjeta", id: TARJETA_ALE } })).rejects.toThrow(/^NQ_/);
+    });
+
     test("lo ve Lalo y no Ale, igual que en Inicio", async () => {
       expect(await losFijos("lalo")).toContain("Gimnasio");
       expect(await losFijos("ale")).not.toContain("Gimnasio");
@@ -140,8 +160,9 @@ describe("privacidad", () => {
     expect(await b.como("ale", "delete from recurring_expenses where id = $1 returning id", [id])).toHaveLength(1);
   });
 
-  test("nadie crea un fijo, una tarjeta o un crédito a nombre de la otra persona", async () => {
-    for (const dueno of [`'${ids.lalo}'`, `'${ids.ale}'`, "null"]) {
+  test("nadie crea un fijo, una tarjeta o un crédito como si lo hubiera capturado la otra persona", async () => {
+    // Con Ale como dueña sí se puede, porque la app actual lo permite: app-actual.test.ts.
+    for (const dueno of [`'${ids.lalo}'`, "null"]) {
       await expect(
         b.como(
           "ale",

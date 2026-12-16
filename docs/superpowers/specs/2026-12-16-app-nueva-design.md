@@ -292,10 +292,17 @@ gráfica mensual de Lalo deja de sumar los pagos de Ale.
    cambiar el presupuesto de diversión. Hoy solo puede el administrador.
    **Además se cierra la lectura del administrador** [Lalo]: cada quien lee y cambia solo lo
    suyo y lo de los dos en `periods`, `period_payments`, `recurring_expenses`, `cards`,
-   `credits`, `credit_movements` y las tablas archivadas de planes. Lo "suyo" se reconoce por
-   `owner_id` **o** por `ownership` igual a quien es, según `app_config` y no según su nombre: hay tarjetas que pudieron quedar sin
-   `owner_id`, y Lalo hoy las ve solo por ser administrador. La lectura de `profiles` para
+   `credits`, `credit_movements` y las tablas archivadas de planes. De quién es algo lo dice
+   `ownership`, según `app_config` y no según el nombre del perfil. `owner_id` es quien lo
+   capturó: lo sigue viendo y puede corregirlo, porque la app vieja deja poner un fijo o un
+   crédito a nombre de la otra persona. La app nueva lo muestra solo a quien le toca. La lectura de `profiles` para
    aprobar accesos no cambia. `income_config` sigue visible para los dos, como hoy.
+   **Que la app vieja no pierda nada** [Lalo, 2026-12-16: "asegúrate que nada de la
+   funcionalidad actual se rompa"]. Mientras la usen: Lalo sigue viendo con qué tarjeta de
+   Ale es cada deuda entre los dos (al dejar la vieja, esa excepción de `cards_select` se
+   quita), y un cargo automático no se le puede asignar a quien no lo paga
+   (`card_expenses_cargo`). Lo comprueba `nueva/pruebas/base/app-actual.test.ts`, que repite
+   cada acción de la vieja en una base como la de hoy y en una ya cambiada.
 5. Funciones, cada una en una sola transacción: `registrar`, `pagar`,
    `confirmar_recibido`, `deshacer`, `corregir`, `cerrar_vencido`, `materializar_cargos`,
    `devengar_intereses`, `asegurar_periodo` y `pareja`.

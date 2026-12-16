@@ -250,12 +250,15 @@ try {
     }
   }
 
-  // 4. Nadie lee lo personal de la otra persona, tampoco quien administra.
+  // 4. Nadie lee lo personal de la otra persona, tampoco quien administra. Salvo lo que uno mismo capturó a
+  // nombre de la otra, y la tarjeta de una deuda entre los dos, que la app actual sí enseña.
   for (const [i, p] of personas.entries()) {
     const otra = personas[1 - i];
     for (const t of ["cards", "credits", "recurring_expenses", "periods", "installment_plans"]) {
       const columnas = (await admin<{ c: string }>("select column_name as c from information_schema.columns where table_schema = 'public' and table_name = $1", [t])).map((x) => x.c);
-      const ajeno = columnas.includes("ownership") ? "ownership = $1" : "owner_id = $1";
+      const ajeno = !columnas.includes("ownership")
+        ? "owner_id = $1"
+        : `ownership = $1 and owner_id is distinct from auth.uid()${t === "cards" ? " and not exists (select 1 from inter_person_debts d where d.card_id = cards.id)" : ""}`;
       const n = await como(p.id, async (c) => Number((await c.query(`select count(*) as n from public."${t}" where ${ajeno}`, [columnas.includes("ownership") ? otra.y : otra.id])).rows[0].n));
       if (n > 0) revisar(false, `Lo personal de la otra persona está cerrado en ${t}, ${quien(i)}`);
     }

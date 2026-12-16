@@ -184,17 +184,17 @@ $$;
 -- ═════════════════════════════════════════════════════════════════════════════
 -- 3. Reglas de acceso: cada quien lo suyo y lo de los dos, también el administrador
 -- ═════════════════════════════════════════════════════════════════════════════
--- Manda ownership. En owner_id a veces no hay nadie, o está quien capturó algo de la otra persona.
--- Al escribir, la fila tiene que quedar mía o de los dos.
+-- De quién es algo lo dice ownership. owner_id es quien lo capturó, o nadie: la app vieja deja poner un
+-- fijo o un crédito a nombre de la otra persona, y quien lo hizo lo sigue viendo y puede corregirlo.
 
-CREATE FUNCTION nq.lo_veo(dueno uuid, de_quien text) RETURNS boolean LANGUAGE sql STABLE AS $$
-  SELECT public.is_approved() AND de_quien IN ('shared', nq.yo())
+-- Mío o de los dos. Es lo que la app nueva muestra.
+CREATE FUNCTION nq.me_toca(de_quien text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT de_quien IN ('shared', nq.yo())
 $$;
 
-CREATE FUNCTION nq.lo_puedo_guardar(dueno uuid, de_quien text) RETURNS boolean LANGUAGE sql STABLE AS $$
-  SELECT public.is_approved()
-     AND de_quien IN ('shared', nq.yo())
-     AND (dueno IS NULL OR dueno = auth.uid() OR de_quien = nq.yo())
+-- Lo que puedo leer y guardar.
+CREATE FUNCTION nq.lo_veo(dueno uuid, de_quien text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT public.is_approved() AND (dueno = auth.uid() OR nq.me_toca(de_quien))
 $$;
 
 DROP POLICY IF EXISTS projections_all ON projections;
@@ -217,23 +217,26 @@ CREATE POLICY app_config_select ON app_config FOR SELECT TO authenticated
 
 DROP POLICY "cards_select" ON cards;
 CREATE POLICY "cards_select" ON cards FOR SELECT TO authenticated
-  USING (nq.lo_veo(owner_id, ownership));
+  USING (nq.lo_veo(owner_id, ownership)
+         -- La app vieja le enseña a Lalo con qué tarjeta de Ale es cada deuda entre los dos. Al dejarla, esto se quita.
+         OR (is_admin() AND EXISTS (SELECT 1 FROM inter_person_debts d
+                                     WHERE d.card_id = cards.id AND auth.uid() IN (d.creditor_id, d.debtor_id))));
 DROP POLICY "cards_insert_approved" ON cards;
 CREATE POLICY "cards_insert_approved" ON cards FOR INSERT TO authenticated
-  WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY "cards_update_own" ON cards;
 CREATE POLICY "cards_update_own" ON cards FOR UPDATE TO authenticated
-  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_veo(owner_id, ownership));
 
 DROP POLICY "recurring_select" ON recurring_expenses;
 CREATE POLICY "recurring_select" ON recurring_expenses FOR SELECT TO authenticated
   USING (nq.lo_veo(owner_id, ownership));
 DROP POLICY "recurring_insert" ON recurring_expenses;
 CREATE POLICY "recurring_insert" ON recurring_expenses FOR INSERT TO authenticated
-  WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY "recurring_update" ON recurring_expenses;
 CREATE POLICY "recurring_update" ON recurring_expenses FOR UPDATE TO authenticated
-  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY "recurring_delete" ON recurring_expenses;
 CREATE POLICY "recurring_delete" ON recurring_expenses FOR DELETE TO authenticated
   USING (nq.lo_veo(owner_id, ownership));
@@ -243,10 +246,10 @@ CREATE POLICY "credits_select" ON credits FOR SELECT TO authenticated
   USING (nq.lo_veo(owner_id, ownership));
 DROP POLICY "credits_insert" ON credits;
 CREATE POLICY "credits_insert" ON credits FOR INSERT TO authenticated
-  WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY "credits_update" ON credits;
 CREATE POLICY "credits_update" ON credits FOR UPDATE TO authenticated
-  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY "credits_delete" ON credits;
 CREATE POLICY "credits_delete" ON credits FOR DELETE TO authenticated
   USING (nq.lo_veo(owner_id, ownership));
@@ -277,10 +280,10 @@ CREATE POLICY "installment_select" ON installment_plans FOR SELECT TO authentica
   USING (nq.lo_veo(owner_id, ownership));
 DROP POLICY "installment_insert" ON installment_plans;
 CREATE POLICY "installment_insert" ON installment_plans FOR INSERT TO authenticated
-  WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY "installment_update" ON installment_plans;
 CREATE POLICY "installment_update" ON installment_plans FOR UPDATE TO authenticated
-  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_puedo_guardar(owner_id, ownership));
+  USING (nq.lo_veo(owner_id, ownership)) WITH CHECK (nq.lo_veo(owner_id, ownership));
 DROP POLICY installment_delete ON installment_plans;
 CREATE POLICY installment_delete ON installment_plans FOR DELETE TO authenticated
   USING (nq.lo_veo(owner_id, ownership));
@@ -298,6 +301,19 @@ CREATE POLICY debts_insert_deudor ON inter_person_debts FOR INSERT TO authentica
               AND creditor_id = nq.persona(nq.otro()));
 CREATE POLICY debts_delete_deudor ON inter_person_debts FOR DELETE TO authenticated
   USING (is_approved() AND debtor_id = auth.uid() AND created_by = auth.uid() AND is_paid IS NOT TRUE);
+
+-- La app vieja crea los cargos automáticos a nombre de quien los paga. En "cada quien" es el dueño de la
+-- tarjeta, y si no la ve cree que es de Lalo: sin esto, Lalo se quedaría con los cargos de la tarjeta de Ale.
+CREATE FUNCTION nq.me_lo_cobran(p_fijo uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT COALESCE((
+    SELECT nq.yo() = CASE WHEN r.ownership <> 'shared' THEN r.ownership
+                          WHEN r.paid_by <> 'each' THEN r.paid_by
+                          WHEN c.ownership = 'ale' THEN 'ale' ELSE 'lalo' END
+      FROM recurring_expenses r LEFT JOIN cards c ON c.id = r.card_id WHERE r.id = p_fijo), TRUE)
+$$;
+CREATE POLICY card_expenses_cargo ON card_expenses AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (source_id IS NULL OR source NOT LIKE 'recurring-%' OR nq.me_lo_cobran(source_id)
+              OR EXISTS (SELECT 1 FROM cards c WHERE c.id = card_expenses.card_id));
 
 -- El presupuesto de diversión es de los dos.
 DROP POLICY "fun_budget_update" ON fun_budget_periods;
@@ -702,7 +718,7 @@ DECLARE
 BEGIN
   IF medio = 'efectivo' THEN RETURN NULL; END IF;
   IF medio IS NULL OR medio <> ALL (ARRAY['credito', 'debito']) OR NOT EXISTS (
-    SELECT 1 FROM cards c WHERE c.id = (m ->> 'card_id')::uuid AND c.is_active
+    SELECT 1 FROM cards c WHERE c.id = (m ->> 'card_id')::uuid AND c.is_active AND nq.me_toca(c.ownership)
        AND c.card_type = CASE medio WHEN 'credito' THEN 'credit' ELSE 'debit' END) THEN
     RAISE EXCEPTION 'NQ_TARJETA';
   END IF;
@@ -1042,7 +1058,7 @@ LANGUAGE sql STABLE SET search_path = public AS $$
   )
   SELECT f.tipo, f.id, f.concepto, f.cubre, f.vence, f.cubre < p_fin, f.sale, f.mia, f.sale - f.mia,
          f.card_id, c.name, COALESCE(c.card_type = 'credit', FALSE), f.variable, f.cuota, f.cuotas, f.categoria, f.grupo
-    FROM final f LEFT JOIN cards c ON c.id = f.card_id
+    FROM final f LEFT JOIN cards c ON c.id = f.card_id AND nq.me_toca(c.ownership)
 $$;
 
 -- Lo que ya salió de mi dinero en una quincena: mis pagos y lo que le di a la otra persona.
@@ -1063,7 +1079,7 @@ LANGUAGE sql STABLE SET search_path = public AS $$
                        AND pp.concept = 'Pago a ' || initcap(nq.otro()) || ': ' || d.concept))
     FROM period_payments pp
     JOIN periods p ON p.id = pp.period_id
-    LEFT JOIN cards c ON c.id = pp.card_id
+    LEFT JOIN cards c ON c.id = pp.card_id AND nq.me_toca(c.ownership)
     LEFT JOIN card_expense_installments i ON i.id = pp.installment_id
     LEFT JOIN card_expenses e ON e.id = i.expense_id
     LEFT JOIN LATERAL (
@@ -1157,7 +1173,7 @@ LANGUAGE sql STABLE SET search_path = public AS $$
                  CASE WHEN NOT p.is_paid THEN p.projected_date END, p.created_at
             FROM projections p
            WHERE p.owner_id = auth.uid() AND p.projected_date BETWEEN nq.inicio(p_fin) AND p_fin) x
-    LEFT JOIN cards c ON c.id = x.card_id
+    LEFT JOIN cards c ON c.id = x.card_id AND nq.me_toca(c.ownership)
     LEFT JOIN app_operations o ON o.owner_id = auth.uid() AND o.undone_at IS NULL AND o.kind = 'registrar'
          AND o.effects @> jsonb_build_array(jsonb_build_object('despues', jsonb_build_object('id', x.id)))
 $$;
@@ -1658,7 +1674,7 @@ BEGIN
   IF extra IS NOT NULL THEN
     monto := nq.leer_monto(extra ->> 'monto');
     SELECT name INTO tarjeta FROM cards
-     WHERE id = (extra ->> 'card_id')::uuid AND card_type = 'credit' AND nq.lo_veo(owner_id, ownership);
+     WHERE id = (extra ->> 'card_id')::uuid AND card_type = 'credit' AND nq.me_toca(ownership);
     IF NOT FOUND THEN RAISE EXCEPTION 'NQ_TARJETA'; END IF;
     efectos := efectos || nq.abonar((extra ->> 'card_id')::uuid, 'Abono extra ' || tarjeta, monto)
       || nq.insertar('period_payments', jsonb_build_object(
@@ -1835,7 +1851,7 @@ BEGIN
                     'id', c.id, 'nombre', c.name, 'tipo', CASE c.card_type WHEN 'credit' THEN 'credito' ELSE 'debito' END)
                     ORDER BY c.card_type, c.name), '[]')
                    FROM cards c
-                  WHERE c.is_active AND c.card_type IN ('credit', 'debit') AND nq.lo_veo(c.owner_id, c.ownership)),
+                  WHERE c.is_active AND c.card_type IN ('credit', 'debit') AND nq.me_toca(c.ownership)),
     'pareja', pareja(),
     'pct_pareja', nq.porcentaje(nq.otro()),
     'conceptos', (SELECT COALESCE(jsonb_agg(jsonb_build_object('concepto', u.concept, 'categoria', u.category) ORDER BY u.created_at DESC), '[]')

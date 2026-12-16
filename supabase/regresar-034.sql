@@ -99,6 +99,7 @@ CREATE POLICY "recurring_update" ON recurring_expenses FOR UPDATE
 DROP POLICY IF EXISTS "cards_delete" ON cards;
 DROP POLICY IF EXISTS debts_insert_deudor ON inter_person_debts;
 DROP POLICY IF EXISTS debts_delete_deudor ON inter_person_debts;
+DROP POLICY IF EXISTS card_expenses_cargo ON card_expenses;
 
 -- 2. Nadie puede usar las funciones de la app nueva.
 DO $$
