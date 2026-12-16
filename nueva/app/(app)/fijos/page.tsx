@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AgregarFijo, LineaFijo } from "@/componentes/fijo";
+import { Portada, Titulo } from "@/componentes/portada";
 import { leerOpciones, ponerAlDia } from "@/lib/datos/leer";
 import { llamar } from "@/lib/datos/llamar";
 import type { Fijo } from "@/lib/datos/tipos";
@@ -19,16 +20,18 @@ export default async function Fijos() {
 
   return (
     <>
-      <h1 className="text-titulo leading-tight font-semibold">Gastos fijos</h1>
-      {fijos.length > 0 ? (
-        <>
-          <p className="mt-6 text-lg text-suave">Te cuestan al mes</p>
-          <p className="mt-1 text-cifra">{pesos(suma(fijos.map((f) => alMes(f, f.mi_parte))))}</p>
-          <p className="mt-3 text-suave">Aquí se cuenta solo tu parte.</p>
-        </>
-      ) : (
-        <p className="mt-4">Agrega la renta, la luz o lo que se repita, y saldrá solo cada quincena que toque.</p>
-      )}
+      <Portada>
+        <Titulo>Gastos fijos</Titulo>
+        {fijos.length > 0 ? (
+          <>
+            <p className="mt-6 text-lg text-suave">Te cuestan al mes</p>
+            <p className="mt-1 text-cifra">{pesos(suma(fijos.map((f) => alMes(f, f.mi_parte))))}</p>
+            <p className="mt-3 text-suave">Aquí se cuenta solo tu parte.</p>
+          </>
+        ) : (
+          <p className="mt-4">Agrega la renta, la luz o lo que se repita, y saldrá solo cada quincena que toque.</p>
+        )}
+      </Portada>
       {grupos.map(
         ([titulo, lista]) =>
           lista.length > 0 && (

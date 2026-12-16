@@ -9,6 +9,8 @@ import { nombreDeCuenta } from "@/lib/nosotros";
 import { useAviso } from "./aviso";
 import { Circulo } from "./circulo";
 import { Boton } from "./controles";
+import { CREDITO, dibujoDe, Icono } from "./icono";
+import { useOpciones } from "./marco";
 import { useAccion } from "./usar-accion";
 
 function useConfirmar(datos: Confirmacion) {
@@ -24,7 +26,7 @@ function useConfirmar(datos: Confirmacion) {
 
 /** Lo que me deben por algo que registré se puede corregir: el nombre lleva allá. */
 export function NombreDeCuenta({ c, pareja }: { c: Cuenta; pareja: string }) {
-  const nombre = nombreDeCuenta(c, pareja);
+  const nombre = nombreDeCuenta(c, pareja, useOpciones().hoy);
   if (c.tipo !== "deuda" || c.acreedor !== "yo" || c.estado === "saldada") return <span>{nombre}</span>;
   return (
     <Link href={`/nosotros/deuda/${c.id}`} className="-my-2.5 py-2.5 underline decoration-campo decoration-1 underline-offset-4">
@@ -49,7 +51,12 @@ export function LineaDeCuenta({ c, periodo, pareja }: { c: Cuenta; periodo: stri
   const [marcado, setMarcado] = useState(false);
   const mia = c.acreedor === "yo";
   return (
-    <li className="flex items-center">
+    <li className="flex items-center gap-1">
+      <Icono de={c.tipo === "credito" ? CREDITO : dibujoDe(c.categoria, c.concepto)} grupo={c.grupo} className="mr-2" />
+      <p className={`flex min-h-16 min-w-0 flex-1 items-center justify-between gap-3 py-2.5 text-lg ${marcado ? "text-suave" : ""}`}>
+        <NombreDeCuenta c={c} pareja={pareja} />
+        <span className="font-medium whitespace-nowrap">{pesos(mia ? c.monto : -c.monto)}</span>
+      </p>
       {mia ? (
         <Circulo
           nombre={`${pareja} ya me pagó ${c.concepto}, ${pesos(c.monto)}`}
@@ -60,12 +67,8 @@ export function LineaDeCuenta({ c, periodo, pareja }: { c: Cuenta; periodo: stri
           }}
         />
       ) : (
-        <span className="-ml-2 size-12 shrink-0" />
+        <span className="-mr-2.5 size-12 shrink-0" />
       )}
-      <p className={`ml-1 flex flex-1 justify-between gap-3 py-3 text-lg ${marcado ? "text-suave" : ""}`}>
-        <NombreDeCuenta c={c} pareja={pareja} />
-        <span className="whitespace-nowrap">{pesos(mia ? c.monto : -c.monto)}</span>
-      </p>
     </li>
   );
 }

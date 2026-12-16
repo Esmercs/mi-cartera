@@ -1,7 +1,19 @@
 import { describe, expect, test } from "vitest";
 import type { Fijo, Registro } from "./datos/tipos";
 import { fijo, opciones } from "./ejemplos";
-import { borradorDe, borradorDeFijo, borradorNuevo, categoriaSugerida, frase, normalizar, validar, type Borrador } from "./registro";
+import {
+  borradorDe,
+  borradorDeFijo,
+  borradorNuevo,
+  categoriaSugerida,
+  deQuienes,
+  diaInicial,
+  frase,
+  normalizar,
+  validar,
+  validarExtra,
+  type Borrador,
+} from "./registro";
 
 const HOY = "2026-12-16";
 const BBVA = { tipo: "credito", card_id: "bbva" } as const;
@@ -37,6 +49,7 @@ describe("la frase dice qué va a pasar", () => {
     ["cada dos meses", { ...repite, intervalo: "bimestral", proxima_fecha: "2026-12-20" }, "Se repite cada dos meses, desde el 20 de diciembre. Lo pagas tú y Ale te debe $204 cada vez."],
     ["lo cobra la tarjeta", { ...repite, medio: BBVA, fecha_cargo: "2026-12-20" }, "BBVA lo cobra cada mes, desde el 20 de diciembre. Lo pagas tú y Ale te debe $204 cada vez."],
     ["más adelante", { como: "mas_adelante", de: "mio", fecha_pago: "2027-02-05" }, "Aparecerá en la quincena del 31 de enero."],
+    ["más adelante, dos", { como: "mas_adelante", fecha_pago: "2027-01-05" }, "Aparecerá en la quincena del 31 de diciembre. Ale te deberá $204, su 24%."],
   ])("%s", (_, r, texto) => expect(frase(registro(r), opciones())).toBe(texto));
 
   test("para Ale, los nombres y las partes se invierten", () => {
@@ -129,7 +142,7 @@ describe("una elección imposible regresa a su valor inicial", () => {
   test.each<[string, Partial<Borrador>, Partial<Borrador>]>([
     ["a meses necesita crédito", { como: "a_meses", medio: EFECTIVO }, { como: "una_vez" }],
     ["de Ale no se repite", { como: "se_repite", de: "otro" }, { como: "una_vez" }],
-    ["más adelante es solo mío", { como: "mas_adelante", de: "dos" }, { como: "una_vez" }],
+    ["más adelante no puede ser solo de Ale", { como: "mas_adelante", de: "otro" }, { como: "una_vez" }],
     ["diversión es una vez", { como: "a_meses", de: "diversion" }, { como: "una_vez" }],
     ["con mi tarjeta de crédito lo pago yo", { como: "se_repite", paga: "cada_quien" }, { paga: "yo" }],
     ["una tarjeta que ya no está", { medio: { tipo: "credito", card_id: "otra" } }, { medio: EFECTIVO }],
@@ -139,6 +152,43 @@ describe("una elección imposible regresa a su valor inicial", () => {
     const x = b({ como: "se_repite", medio: EFECTIVO, paga: "cada_quien" });
     expect(x).toMatchObject({ como: "se_repite", paga: "cada_quien" });
   });
+});
+
+describe("un gasto extra de la quincena que se está viendo", () => {
+  const ENE = "2027-01-14";
+  const extra = (b: Partial<Borrador>, fin: string) =>
+    validarExtra({ ...borradorNuevo({ medio: EFECTIVO, de: "dos" }, HOY), monto: "500", concepto: "Regalo", ...b }, fin, HOY);
+
+  test.each([
+    ["la de hoy", "2026-12-30", HOY],
+    ["una que ya pasó", "2026-12-14", "2026-12-14"],
+    ["una que no empieza", ENE, "2026-12-31"],
+  ])("empieza en un día de %s", (_, fin, dia) => expect(diaInicial(fin, HOY)).toBe(dia));
+
+  test("de quién puede ser depende del día", () => {
+    expect(deQuienes("2026-12-16", "2026-12-30", HOY)).toEqual(["dos", "mio", "otro", "diversion"]);
+    // Lo que todavía no pasa no se le puede cargar completo a Ale ni descontar de Diversión.
+    expect(deQuienes("2026-12-24", "2026-12-30", HOY)).toEqual(["dos", "mio"]);
+    // El presupuesto de Diversión es el de la quincena de hoy.
+    expect(deQuienes("2026-12-10", "2026-12-14", HOY)).toEqual(["dos", "mio", "otro"]);
+  });
+  test("de un día que ya pasó es un gasto normal de ese día", () => {
+    expect(extra({ fecha: "2026-12-10" }, "2026-12-14")).toMatchObject({ registro: { como: "una_vez", fecha: "2026-12-10" } });
+  });
+  test("con crédito se paga la quincena siguiente a la de la compra", () => {
+    expect(extra({ fecha: "2026-12-10", medio: BBVA }, "2026-12-14")).toMatchObject({
+      registro: { fecha: "2026-12-10", fecha_pago: "2026-12-15" },
+    });
+  });
+  test("de un día que no llega queda apuntado para entonces", () => {
+    expect(extra({ fecha: "2027-01-05" }, ENE)).toEqual({
+      registro: expect.objectContaining({ como: "mas_adelante", de: "dos", fecha: HOY, fecha_pago: "2027-01-05" }),
+    });
+    expect(extra({ fecha: "2026-12-24" }, "2026-12-30")).toMatchObject({ registro: { como: "mas_adelante", fecha_pago: "2026-12-24" } });
+  });
+  test.each(["", "2026-12-16", "2027-01-15"])("«%s» no es de esa quincena", (fecha) =>
+    expect(extra({ fecha }, ENE)).toEqual({ campo: "fecha", mensaje: "Elige un día del 31 de diciembre al 14 de enero." }),
+  );
 });
 
 describe("categoría sugerida", () => {
@@ -158,6 +208,8 @@ describe("categoría sugerida", () => {
     ["Netflix", "suscripciones"],
     ["Renta", "vivienda"],
     ["Croquetas", "mascotas"],
+    ["CETES", "inversiones"],
+    ["Fondo de ahorro", "inversiones"],
     ["Jabón", "hogar"],
     ["Tenis", "ropa"],
     ["Dentista", "salud"],

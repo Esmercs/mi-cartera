@@ -40,7 +40,8 @@ export function DetalleComo({ b, hoy, pareja, tarjeta, cambiar, errorDe }: Props
     />
   );
 
-  if (b.de === "diversion") return null;
+  // Sin el día de la compra no se sabe cuándo se paga.
+  if (b.de === "diversion" || !b.fecha) return null;
 
   if (b.como === "mas_adelante") return fecha("fechaPago", "¿Para cuándo?");
 

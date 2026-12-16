@@ -1,32 +1,38 @@
-import { ChevronRight } from "lucide-react";
+import { ChartColumn, ChevronRight, History, type LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { guardarIngresoAccion } from "@/app/acciones";
 import { salir } from "@/app/(auth)/acciones";
 import { CambiarMonto } from "@/componentes/cambiar-monto";
 import { Boton } from "@/componentes/controles";
+import { DE_GRUPO, Icono, PROYECTO } from "@/componentes/icono";
+import { Portada, Titulo } from "@/componentes/portada";
 import { leerQuincena } from "@/lib/datos/leer";
+import type { GrupoGasto } from "@/lib/datos/tipos";
 import { pesos } from "@/lib/dinero";
 
 export const metadata: Metadata = { title: "Más" };
 
-const PANTALLAS = [
-  ["Gastos fijos", "/fijos", "La renta, la luz y todo lo que se repite"],
-  ["Proyectos", "/proyectos", "Para lo que están juntando"],
-  ["Análisis", "/analisis", "En qué se va tu dinero"],
-  ["Movimientos", "/movimientos", "Lo que hiciste aquí, para corregirlo o deshacerlo"],
+const PANTALLAS: [string, string, string, LucideIcon, GrupoGasto?][] = [
+  ["Gastos fijos", "/fijos", "La renta, la luz y todo lo que se repite", DE_GRUPO.fijos, "fijos"],
+  ["Proyectos", "/proyectos", "Para lo que están juntando", PROYECTO, "ahorro"],
+  ["Análisis", "/analisis", "En qué se va tu dinero", ChartColumn, "gastos"],
+  ["Movimientos", "/movimientos", "Lo que hiciste aquí, para corregirlo o deshacerlo", History],
 ];
 
 export default async function Mas() {
   const q = await leerQuincena(undefined);
   return (
     <>
-      <h1 className="text-titulo leading-tight font-semibold">Más</h1>
+      <Portada>
+        <Titulo nota={`Entraste como ${q.yo === "lalo" ? "Lalo" : "Ale"}`}>Más</Titulo>
+      </Portada>
 
-      <ul className="mt-8 divide-y divide-linea border-y border-linea">
-        {PANTALLAS.map(([nombre, ruta, que]) => (
+      <ul className="divide-y divide-linea">
+        {PANTALLAS.map(([nombre, ruta, que, dibujo, grupo]) => (
           <li key={ruta}>
             <Link href={ruta} aria-describedby={`que-${ruta}`} aria-label={nombre} className="flex min-h-18 items-center gap-3 py-3">
+              <Icono de={dibujo} grupo={grupo} />
               <span className="flex-1">
                 <span className="block text-lg font-medium">{nombre}</span>
                 <span id={`que-${ruta}`} className="block text-suave">
@@ -57,8 +63,7 @@ export default async function Mas() {
         </div>
       </section>
 
-      <form action={salir} className="mt-8 flex items-center justify-between gap-3">
-        <p className="text-suave">Entraste como {q.yo === "lalo" ? "Lalo" : "Ale"}</p>
+      <form action={salir} className="mt-8">
         <Boton variante="borde" type="submit">
           Salir
         </Boton>

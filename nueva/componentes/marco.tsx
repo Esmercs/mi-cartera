@@ -7,9 +7,9 @@ import { ProveedorDeAvisos } from "./aviso";
 import { Menu } from "./menu";
 import { HojaRegistro } from "./registrar/hoja";
 
-type Pedido = { inicial?: Registro; corrige?: string; fijo?: Fijo; seRepite?: boolean };
+type Pedido = { inicial?: Registro; corrige?: string; fijo?: Fijo; seRepite?: boolean; quincena?: string };
 const Contexto = createContext<(p: Pedido) => void>(() => {});
-/** Abre la hoja del botón +: vacía, o con un registro o un gasto fijo para cambiarlo. */
+/** Abre la hoja del botón +: vacía, para una quincena, o con un registro o un gasto fijo para cambiarlo. */
 export const useRegistrar = () => use(Contexto);
 
 const ContextoOpciones = createContext<Opciones | null>(null);

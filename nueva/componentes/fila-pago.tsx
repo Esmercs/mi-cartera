@@ -1,11 +1,11 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { pesos } from "@/lib/dinero";
 import type { Fila } from "@/lib/inicio";
 import { Circulo } from "./circulo";
 import { DetallePago } from "./detalle-pago";
+import { CREDITO, dibujoDe, Icono, TARJETA } from "./icono";
 import { usePagarTodo } from "./usar-pagar";
 
 interface Props {
@@ -17,10 +17,15 @@ interface Props {
 export function FilaPago({ fila, periodo, pareja }: Props) {
   const { marcado, pagar } = usePagarTodo({ fila, periodo });
   const [abierta, setAbierta] = useState(false);
+  const [p] = fila.pendientes;
   return (
-    <li className="flex items-start">
-      <Circulo nombre={`Pagar ${fila.titulo}, ${pesos(fila.monto)}`} marcado={marcado} onClick={pagar} />
-      <div className={`relative ml-1 flex flex-1 items-start gap-2 py-3 ${marcado ? "text-suave" : ""}`}>
+    <li className="flex items-center gap-1">
+      <div className={`relative flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 ${marcado ? "text-suave" : ""}`}>
+        {fila.tarjeta ? (
+          <Icono de={TARJETA} />
+        ) : (
+          <Icono de={p.tipo === "credito" ? CREDITO : dibujoDe(p.categoria, p.concepto)} grupo={p.grupo} />
+        )}
         <div className="min-w-0 flex-1">
           {/* El toque vale en toda la línea; el nombre es lo que lee el lector de pantalla. */}
           <button
@@ -31,15 +36,16 @@ export function FilaPago({ fila, periodo, pareja }: Props) {
             {fila.titulo}
           </button>
           {fila.vencido && <p className="font-semibold text-alerta">Vencido</p>}
+          {fila.tarjeta && fila.pendientes.length > 1 && <p className="text-suave">{fila.pendientes.length} pagos juntos</p>}
           {fila.parteOtro > 0 && (
             <p className="text-suave">
               incluye {pesos(fila.parteOtro)} de {pareja}
             </p>
           )}
         </div>
-        <span className="text-lg whitespace-nowrap">{pesos(fila.monto)}</span>
-        <ChevronRight aria-hidden className={`mt-0.5 size-5 shrink-0 ${fila.tarjeta ? "text-suave" : "invisible"}`} />
+        <span className="text-lg font-medium whitespace-nowrap">{pesos(fila.monto)}</span>
       </div>
+      <Circulo nombre={`Pagar ${fila.titulo}, ${pesos(fila.monto)}`} marcado={marcado} onClick={pagar} />
       {abierta && (
         <DetallePago fila={fila} periodo={periodo} pareja={pareja} onCerrar={() => setAbierta(false)} />
       )}

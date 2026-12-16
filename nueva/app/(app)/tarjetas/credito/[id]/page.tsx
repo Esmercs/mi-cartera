@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Detalles } from "@/componentes/detalles";
 import { FilaPago } from "@/componentes/fila-pago";
+import { Portada } from "@/componentes/portada";
 import { AbonarCredito, BotonCredito } from "@/componentes/tarjetas/credito";
 import { Volver, YaNoEsta } from "@/componentes/volver";
 import { proyectar } from "@/lib/creditos";
@@ -33,24 +34,26 @@ export default async function UnCredito({ params }: PageProps<"/tarjetas/credito
 
   return (
     <>
-      <Volver {...TODAS} />
-      <h1 className="mt-1 text-titulo leading-tight font-semibold">{c.nombre}</h1>
-      <p className="mt-5 text-lg text-suave">{c.de === "dos" ? "Deben" : "Debes"}</p>
-      <p className="mt-1 text-cifra">{pesos(c.saldo)}</p>
-      {c.de === "dos" && (
-        <p className="mt-3 text-suave">
-          <span>Tu parte es {pesos(c.mi_saldo)}.</span> {paga}
+      <Portada>
+        <Volver {...TODAS} />
+        <h1 className="mt-1 text-titulo leading-tight font-semibold">{c.nombre}</h1>
+        <p className="mt-5 text-lg text-suave">{c.de === "dos" ? "Deben" : "Debes"}</p>
+        <p className="mt-1 text-cifra">{pesos(c.saldo)}</p>
+        {c.de === "dos" && (
+          <p className="mt-3 text-suave">
+            <span>Tu parte es {pesos(c.mi_saldo)}.</span> {paga}
+          </p>
+        )}
+        <p className="mt-3">
+          {plan
+            ? `Pagando ${pesos(c.cuota)} al mes terminas en ${plan.meses} ${plan.meses === 1 ? "mes" : "meses"}, en ${mesYAnio(sumarMeses(q.hoy, plan.meses - 1 + primero))}${plan.intereses > 0 ? `, y pagas ${pesos(plan.intereses)} de intereses` : ""}.`
+            : `Con ${pesos(c.cuota)} al mes no baja: los intereses son más que lo que pagas.`}
         </p>
-      )}
-      <p className="mt-3">
-        {plan
-          ? `Pagando ${pesos(c.cuota)} al mes terminas en ${plan.meses} ${plan.meses === 1 ? "mes" : "meses"}, en ${mesYAnio(sumarMeses(q.hoy, plan.meses - 1 + primero))}${plan.intereses > 0 ? `, y pagas ${pesos(plan.intereses)} de intereses` : ""}.`
-          : `Con ${pesos(c.cuota)} al mes no baja: los intereses son más que lo que pagas.`}
-      </p>
-      <div className="mt-5 flex flex-wrap gap-3">
-        <AbonarCredito c={c} />
-        {c.paga !== "otro" && <BotonCredito c={c} />}
-      </div>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <AbonarCredito c={c} />
+          {c.paga !== "otro" && <BotonCredito c={c} />}
+        </div>
+      </Portada>
 
       {filas.length > 0 && (
         <section aria-labelledby="toca" className="mt-9">

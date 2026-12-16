@@ -4,6 +4,10 @@
  * El patio: cal en las paredes, verde de hoja para leer y bugambilia para actuar.
  * De noche es el mismo patio. El acento solo marca lo que se puede hacer y el día de hoy;
  * lo elegido se marca con hoja, y lo vencido con ocre y con la palabra escrita.
+ *
+ * Los colores de la gráfica son siempre de lo mismo: talavera, lo fijo; cempasúchil, los gastos;
+ * jacaranda, lo que se debe; nopal, lo que se guarda. Se distinguen también con daltonismo y cada
+ * uno va junto a su nombre.
  */
 :root {
   color-scheme: light dark;
@@ -17,6 +21,11 @@
   --bugambilia: #ae1762;
   --sobre-bugambilia: #ffffff;
   --ocre: #7a5000;
+
+  --talavera: #2a85ee;
+  --cempasuchil: #cf560d;
+  --jacaranda: #7b2cae;
+  --nopal: #0f9a7c;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -29,11 +38,41 @@
     --bugambilia: #f590ba;
     --sobre-bugambilia: #3a0a22;
     --ocre: #efc172;
+
+    --talavera: #529dfa;
+    --cempasuchil: #ef6a26;
+    --jacaranda: #a45dca;
+    --nopal: #2fb08d;
+  }
+}
+
+/* La barda de la entrada: verde de hoja de día y de noche, con todo lo de encima en claro. */
+.portada {
+  --cal: #15332a;
+  --sombra: #21463a;
+  --hoja: #f1f7f3;
+  --hoja-suave: #b3c9bd;
+  --linea: #31564a;
+  --campo: #86a596;
+  --bugambilia: #f590ba;
+  --sobre-bugambilia: #3a0a22;
+  --ocre: #efc172;
+  --talavera: #529dfa;
+  --cempasuchil: #ef6a26;
+  --jacaranda: #a45dca;
+  --nopal: #2fb08d;
+  background: var(--cal);
+  color: var(--hoja);
+}
+@media (prefers-color-scheme: dark) {
+  .portada {
+    --cal: #17332a;
+    --sombra: #234539;
   }
 }
 
 /* Solo existen estos colores y estos tamaños. */
-@theme {
+@theme inline {
   --color-*: initial;
   --color-transparent: transparent;
   --color-fondo: var(--cal);
@@ -45,6 +84,10 @@
   --color-acento: var(--bugambilia);
   --color-sobre-acento: var(--sobre-bugambilia);
   --color-alerta: var(--ocre);
+  --color-fijos: var(--talavera);
+  --color-gastos: var(--cempasuchil);
+  --color-deudas: var(--jacaranda);
+  --color-ahorro: var(--nopal);
 
   --font-sans: var(--fuente), system-ui, sans-serif;
 
@@ -77,6 +120,7 @@
   .text-cifra {
     font-stretch: 88%;
     font-weight: 600;
+    font-variant-numeric: proportional-nums;
     letter-spacing: -0.02em;
     line-height: 1;
   }
@@ -96,6 +140,16 @@
 }
 
 @layer components {
+  /* El anillo se dibuja una vez, al abrir. */
+  .trazo {
+    stroke-dasharray: 100;
+    animation: trazar 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  }
+  @keyframes trazar {
+    from {
+      stroke-dashoffset: 100;
+    }
+  }
   .hoja {
     position: fixed;
     inset: auto 0 0;

@@ -400,3 +400,27 @@ saldan cuentas sin ayuda, y los saldos coinciden con la app vieja.
 2. Respaldar y aplicar la migración 034.
 3. Crear el proyecto nuevo en Vercel con su dirección.
 4. Redirigir la dirección vieja al cierre.
+
+## 14. Gastos extra y gráfica (pedido el 16 de diciembre de 2026)
+
+Al ver la demo, Lalo pidió tres cosas: agregar gastos extra en cada quincena, una gráfica mucho más bonita de gastos,
+fijos e inversiones, y que todo se vea más claro y atractivo. Donde esta sección contradiga a las anteriores, manda esta.
+
+**Gráfica de Inicio.** Un anillo con todo el ingreso de la quincena y lo que queda libre al centro. Cuatro grupos, siempre
+en el mismo orden y color: fijos (azul talavera), gastos (cempasúchil), meses y créditos (jacaranda) y ahorro e inversión
+(nopal). Lo que sobra del anillo es lo libre. Debajo va cada grupo con su cantidad y su porcentaje; tocarlo lo resalta y
+dice qué hay en él. Solo cuenta mi parte: pagado, por pagar y lo que le debo a la otra persona. Los cuatro grupos más lo
+libre dan el ingreso, siempre. Los colores pasan la revisión de daltonismo y nunca van sin su nombre.
+
+**De qué grupo es cada cosa** (lo decide la base, `nq.grupo`): la categoría "Ahorro e inversión" y los abonos a proyectos
+son ahorro; lo que se repite, fijo; créditos, compras a meses y abonos extra a la tarjeta, deuda; lo demás, gasto. Los
+pagos de la app anterior se reconocen por su nombre; si no se reconocen, son gastos.
+
+**Gasto extra.** Un botón en Inicio que vale para la quincena que se está viendo. Solo se elige el día, dentro de ella:
+si ya pasó, es un gasto normal de ese día; si no llega, queda apuntado y aparece en "Toca pagar". Lo de después ahora
+también puede ser de los dos: la parte de la otra persona es una deuda que vence ese día, y si al pagar costó otra
+cantidad, se corrige. Inicio lista los de esa quincena, cuándo se paga cada uno, y ahí se corrigen o se borran.
+
+**Aspecto.** Cada pantalla abre con una portada verde de orilla a orilla con el número que importa. Cada línea lleva un
+dibujo de su categoría con el color de su grupo. Bugambilia sigue siendo solo para actuar. Las tarjetas muestran qué tanto
+del límite se usa. Análisis reparte cada mes con los mismos cuatro colores y ordena las categorías de mayor a menor.

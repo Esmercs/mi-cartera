@@ -85,6 +85,40 @@ test("los consejos dicen qué revisar, lo más grave primero", () => {
   expect(r.consejos[0].detalle).toBe("Lo recomendado es hasta 50%, que son $5,000 al mes. Lo que más pesa: Renta ($7,000).");
 });
 
+test("invertir es ahorrar: no es un gusto ni una deuda", () => {
+  const r = analizar(
+    datosAnalisis({
+      ingreso: 10000,
+      fijos: [fijo({ concepto: "Fondo", categoria: "inversiones", mi_parte: 600 })],
+      compras: [{ concepto: "CETES", categoria: "inversiones", monto: 500, a_meses: false }],
+    }),
+    1,
+  );
+  expect(r.grupos.map((g) => g.monto)).toEqual([0, 0, 1100]);
+  expect(r.grupos[2].renglones.map((x) => [x.nombre, x.monto])).toEqual([["Ahorro e inversión", 1100]]);
+  expect(r.grupos[2].medido).toBe(0);
+  expect(r.libre).toBe(10000);
+  expect(r.consejos).toEqual([]);
+});
+
+test("en qué se va: todas las categorías, de mayor a menor", () => {
+  const r = analizar(
+    datosAnalisis({
+      ingreso: 10000,
+      fijos: [fijo({ concepto: "Renta", categoria: "vivienda", mi_parte: 3000 })],
+      compras: [compra("Súper", "alimentacion", 900), compra("Refri", "alimentacion", 1200, true)],
+      ahorro: 400,
+    }),
+    1,
+  );
+  expect(r.renglones.map((x) => [x.nombre, x.monto])).toEqual([
+    ["Vivienda", 3000],
+    ["Compras a meses", 1200],
+    ["Alimentación", 900],
+    ["Proyectos", 400],
+  ]);
+});
+
 test("sin ingreso no divide entre cero ni da consejos", () => {
   const r = analizar(datosAnalisis({ ingreso: 0, fijos: [fijo({ categoria: "vivienda", mi_parte: 7000 })] }), 1);
   expect(r.grupos[0].pct).toBe(0);

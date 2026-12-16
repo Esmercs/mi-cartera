@@ -241,7 +241,7 @@ describe("registrar", () => {
   });
 
   test.each<[string, Registro, RegExp]>([
-    ["más adelante con los dos", registro({ como: "mas_adelante", fecha_pago: "2027-02-05" }), /^NQ_COMBINACION$/],
+    ["más adelante de la otra persona", registro({ de: "otro", como: "mas_adelante", fecha_pago: "2027-02-05" }), /^NQ_COMBINACION$/],
     ["de la otra persona que se repite", registro({ de: "otro", como: "se_repite", intervalo: "mensual", dia_pago: 15 }), /^NQ_COMBINACION$/],
     ["diversión a meses", registro({ de: "diversion", como: "a_meses", meses: 3, medio: BBVA }), /^NQ_COMBINACION$/],
     ["cada quien con crédito", registro({ medio: BBVA, como: "se_repite", intervalo: "mensual", paga: "cada_quien", fecha_cargo: "2026-12-20" }), /^NQ_COMBINACION$/],

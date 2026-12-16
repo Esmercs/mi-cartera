@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 /** Una hoja que sube desde abajo en el celular y queda al centro en la computadora. */
 export function Hoja({
@@ -26,7 +27,8 @@ export function Hoja({
     return () => d.close();
   }, []);
 
-  return (
+  // Fuera de donde se abrió: dentro de la portada heredaría sus colores.
+  return createPortal(
     <dialog
       ref={ref}
       aria-labelledby={id}
@@ -54,6 +56,7 @@ export function Hoja({
         </header>
         {children}
       </div>
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }

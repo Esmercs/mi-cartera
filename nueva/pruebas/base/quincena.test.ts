@@ -77,6 +77,8 @@ describe("quincena: lo que toca pagar", () => {
       variable: true,
       cuota: null,
       cuotas: null,
+      categoria: "servicios",
+      grupo: "fijos",
     });
   });
 

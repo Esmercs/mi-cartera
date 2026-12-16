@@ -133,7 +133,7 @@ describe("análisis", () => {
 
   test("por mes suma lo que salió, con los meses en que no salió nada", async () => {
     await pagarEsto("Renta");
-    expect((await analisis("lalo", "2026-11-01", "2026-12-31")).por_mes).toEqual([
+    expect((await analisis("lalo", "2026-11-01", "2026-12-31")).por_mes).toMatchObject([
       { mes: "2026-12", monto: 4560 },
       { mes: "2026-11", monto: 0 },
     ]);
@@ -154,7 +154,7 @@ describe("deudas de antes", () => {
 
   test("quien la cobra la corrige o la quita, y se deshace", async () => {
     const id = await crear();
-    expect(await deuda(id)).toEqual({ id, concepto: "Boletos", monto: 500, fecha: "2026-12-15", cuotas: null, pagadas: 0, compra: null });
+    expect(await deuda(id)).toEqual({ id, concepto: "Boletos", monto: 500, fecha: "2026-12-15", cuotas: null, pagadas: 0, compra: null, futuro: null });
     await idaYVuelta(() => cambiar("cambiar_deuda", datos(id)));
     await cambiar("cambiar_deuda", datos(id));
     expect((await ver("ale", ENE)).cuentas.find((c) => c.id === id)).toMatchObject({ concepto: "Concierto", monto: 450 });

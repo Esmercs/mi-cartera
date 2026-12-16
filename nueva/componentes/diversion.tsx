@@ -3,6 +3,7 @@ import { cambiarPresupuestoAccion } from "@/app/acciones";
 import type { Quincena } from "@/lib/datos/tipos";
 import { centavos, pesos } from "@/lib/dinero";
 import { dia } from "@/lib/fechas";
+import { Barra } from "./barra";
 import { CambiarMonto } from "./cambiar-monto";
 
 export function Diversion({ q }: { q: Quincena }) {
@@ -13,6 +14,16 @@ export function Diversion({ q }: { q: Quincena }) {
       <h2 id="diversion" className="text-xl font-semibold">
         Diversión de la quincena
       </h2>
+      {presupuesto > 0 && (
+        <div className="mt-3">
+          <Barra
+            nombre="Diversión gastada"
+            pct={Math.min(100, Math.round((gastado / presupuesto) * 100))}
+            alerta={queda < 0}
+            color="bg-gastos"
+          />
+        </div>
+      )}
       <details className="group">
         <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-lg [&::-webkit-details-marker]:hidden">
           {queda < 0 ? `Se pasaron por ${pesos(-queda)}` : `Quedan ${pesos(queda)}`} de {pesos(presupuesto)}

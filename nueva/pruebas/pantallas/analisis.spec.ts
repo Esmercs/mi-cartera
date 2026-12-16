@@ -31,10 +31,15 @@ test("muestra lo que salió cada mes", async ({ page, entrarComo, hacer }) => {
   await hacer.pagarEsto("Renta");
   await entrarComo("lalo");
   await page.goto("/analisis?r=6");
-  const meses = page.getByRole("region", { name: "Lo que salió cada mes" }).getByRole("listitem");
+  const region = page.getByRole("region", { name: "Lo que salió cada mes" });
+  const meses = region.getByRole("button");
   await expect(meses).toHaveCount(6);
-  await expect(meses.first()).toContainText("Diciembre");
-  await expect(meses.first()).toContainText("$4,560");
+  await expect(meses.last()).toHaveAccessibleName("Diciembre de 2026, $4,560");
+  await expect(meses.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(region.getByRole("listitem").filter({ hasText: "Fijos" })).toContainText("$4,560");
+  await meses.first().click();
+  await expect(region.getByRole("listitem").filter({ hasText: "Fijos" })).toContainText("$0");
+  await expect(region).toContainText("Julio de 2026");
 });
 
 test("Ale no ve nada de lo que es solo de Lalo", async ({ page, entrarComo, hacer }) => {

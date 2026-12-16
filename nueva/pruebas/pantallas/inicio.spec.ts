@@ -20,7 +20,7 @@ test.describe("con el escenario de cuentas", () => {
   test("muestra lo libre, lo que falta y el neto", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("15 – 30 de diciembre");
-    await expect(page.getByText("Te queda libre esta quincena")).toBeVisible();
+    await expect(page.getByText("Te queda libre", { exact: true })).toBeVisible();
     await expect(page.getByText("$31,770", { exact: true })).toBeVisible();
     await expect(falta(page)).toContainText("$6,700");
     await expect(falta(page)).toContainText("incluye $1,440 de Ale");

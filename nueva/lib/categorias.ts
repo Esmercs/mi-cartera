@@ -11,5 +11,6 @@ export const NOMBRES: Record<Categoria, string> = {
   ropa: "Ropa",
   hogar: "Hogar",
   diversion: "Diversión",
+  inversiones: "Ahorro e inversión",
   otros: "Otros",
 };

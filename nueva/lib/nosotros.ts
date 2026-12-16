@@ -29,8 +29,9 @@ export function fraseNeto(neto: number, pareja: string): string {
 }
 
 /** "Renta", o "Renta, lo paga Ale" si la otra persona pone el dinero. */
-export function nombreDeCuenta({ tipo, concepto, acreedor }: Pick<Cuenta, "tipo" | "concepto" | "acreedor">, pareja: string) {
+export function nombreDeCuenta({ tipo, concepto, acreedor, vence }: Cuenta, pareja: string, hoy: string) {
   if (acreedor === "yo") return concepto;
   // Lo que se repite se debe desde que toca, aunque la otra persona todavía no lo haya pagado.
-  return `${concepto}, lo ${tipo === "deuda" ? "pagó" : "paga"} ${pareja}`;
+  const yaPaso = tipo === "deuda" && !(vence && vence > hoy);
+  return `${concepto}, lo ${yaPaso ? "pagó" : "paga"} ${pareja}`;
 }

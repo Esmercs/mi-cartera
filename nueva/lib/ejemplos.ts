@@ -21,6 +21,8 @@ export const pendiente = (p: Partial<Pendiente> = {}): Pendiente => {
     variable: true,
     cuota: null,
     cuotas: null,
+    categoria: null,
+    grupo: "fijos",
     ...p,
   };
 };
@@ -34,6 +36,9 @@ export const cuenta = (c: Partial<Cuenta> = {}): Cuenta => ({
   monto: 100,
   acreedor: "yo",
   estado: "pendiente",
+  vence: "2026-12-15",
+  categoria: null,
+  grupo: "fijos",
   ...c,
 });
 
@@ -45,6 +50,8 @@ export const pagado = (p: Partial<Pagado> = {}): Pagado => ({
   fecha: "2026-12-16",
   op: null,
   origen: "yo",
+  categoria: null,
+  grupo: "gastos",
   ...p,
 });
 
@@ -67,6 +74,7 @@ export const quincena = (q: Partial<Quincena> = {}): Quincena => ({
     cuenta({ concepto: "Gas", monto: 324, acreedor: "otro" }),
   ],
   anteriores: null,
+  extras: [],
   diversion: { presupuesto: 4000, gastado: 0, gastos: [] },
   ...q,
 });

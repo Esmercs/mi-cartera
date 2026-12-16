@@ -25,7 +25,7 @@ test("uno mío sale con las cantidades tapadas hasta pedirlas", async ({ page, e
   await entrarComo("ale");
   await page.goto("/proyectos");
   await expect(page.getByText("Viaje")).toHaveCount(0);
-  await expect(page.getByText("Aquí van las cosas para las que quieren juntar dinero.")).toBeVisible();
+  await expect(page.getByText("Agrega el primero:")).toBeVisible();
 });
 
 test("se abona con comprobante y baja lo que queda libre", async ({ page, entrarComo, hacer }) => {

@@ -8,11 +8,13 @@ import { pesos } from "@/lib/dinero";
 import { dia } from "@/lib/fechas";
 import { Barra } from "../barra";
 import { Detalles } from "../detalles";
+import { Icono, PROYECTO } from "../icono";
 
 function Linea({ p, tapado }: { p: Proyecto; tapado: boolean }) {
   return (
     <li>
-      <Link href={`/proyectos/${p.id}`} className="flex items-start gap-2 py-4">
+      <Link href={`/proyectos/${p.id}`} className="flex items-start gap-3 py-4">
+        <Icono de={PROYECTO} grupo="ahorro" />
         <span className="min-w-0 flex-1">
           <span className="block text-lg font-medium">{p.nombre}</span>
           <span className="block text-suave">
@@ -21,7 +23,7 @@ function Linea({ p, tapado }: { p: Proyecto; tapado: boolean }) {
           </span>
           {!tapado && (
             <span className="mt-2.5 block">
-              <Barra nombre={p.nombre} pct={Math.min(100, Math.floor((p.abonado / p.costo) * 100))} />
+              <Barra nombre={p.nombre} pct={Math.min(100, Math.floor((p.abonado / p.costo) * 100))} color="bg-ahorro" />
             </span>
           )}
         </span>
@@ -50,7 +52,7 @@ export function ListaProyectos({ proyectos }: { proyectos: Proyecto[] }) {
         <button
           type="button"
           onClick={() => setALaVista(!aLaVista)}
-          className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 font-medium text-acento"
+          className="flex min-h-11 cursor-pointer items-center gap-2 font-medium text-acento"
         >
           <Ojo aria-hidden className="size-5" />
           <span className="underline underline-offset-4">{aLaVista ? "Tapar cantidades" : "Mostrar cantidades"}</span>

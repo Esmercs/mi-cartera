@@ -24,7 +24,8 @@ export function rangoDe(r: unknown, hoy: string) {
 }
 
 export type Estado = "bien" | "cerca" | "pasado";
-interface Renglon {
+export interface Renglon {
+  clave: Categoria | "a_meses" | "creditos" | "proyectos";
   nombre: string;
   monto: number;
   detalle: { concepto: string; monto: number }[];
@@ -68,7 +69,8 @@ export function analizar(d: DatosAnalisis, meses: number) {
     const limite = centavos((d.ingreso * tope) / 100);
     return d.ingreso <= 0 || n <= limite ? "bien" : n <= centavos(limite * 1.15) ? "cerca" : "pasado";
   };
-  const renglon = (nombre: string, detalle: Renglon["detalle"]): Renglon => ({
+  const renglon = (clave: Renglon["clave"], nombre: string, detalle: Renglon["detalle"]): Renglon => ({
+    clave,
     nombre,
     detalle: detalle.filter((x) => x.monto > 0).sort(deMayorAMenor),
     monto: suma(detalle.map((x) => x.monto)),
@@ -78,20 +80,22 @@ export function analizar(d: DatosAnalisis, meses: number) {
   const deFijos = (c: Categoria) =>
     d.fijos.filter((f) => f.categoria === c).map((f) => ({ concepto: f.concepto, monto: alMes(f, f.mi_parte) }));
   const deCategoria = (c: Categoria) =>
-    renglon(NOMBRES[c], [...deFijos(c), ...compras.filter((x) => x.categoria === c && !x.a_meses)]);
+    renglon(c, NOMBRES[c], [...deFijos(c), ...compras.filter((x) => x.categoria === c && !x.a_meses)]);
 
   // Lo que apartan para Diversión y lo que gastan de ahí es el mismo dinero: cuenta lo que sea más.
   const gastado = centavos(d.diversion / meses);
   const apartado = deFijos("diversion");
-  const diversion = renglon(NOMBRES.diversion, [
+  const diversion = renglon("diversion", NOMBRES.diversion, [
     ...(gastado >= suma(apartado.map((x) => x.monto)) ? [{ concepto: "Lo que gastaron juntos, tu parte", monto: gastado }] : apartado),
     ...compras.filter((x) => x.categoria === "diversion" && !x.a_meses),
   ]);
 
-  const aMeses = renglon("Compras a meses", compras.filter((c) => c.a_meses));
-  const creditos = renglon("Créditos", d.creditos.map((c) => ({ concepto: c.nombre, monto: c.mi_cuota })));
-  const proyectos = renglon("Proyectos", [{ concepto: "Lo que abonaste", monto: centavos(d.ahorro / meses) }]);
+  const aMeses = renglon("a_meses", "Compras a meses", compras.filter((c) => c.a_meses));
+  const creditos = renglon("creditos", "Créditos", d.creditos.map((c) => ({ concepto: c.nombre, monto: c.mi_cuota })));
+  const proyectos = renglon("proyectos", "Proyectos", [{ concepto: "Lo que abonaste", monto: centavos(d.ahorro / meses) }]);
+  const inversiones = deCategoria("inversiones");
   const deudas = suma([aMeses.monto, creditos.monto]);
+  const ahorrado = suma([proyectos.monto, inversiones.monto]);
 
   const grupo = (nombre: string, que: string, tope: number, renglones: Renglon[], contra?: number): Grupo => {
     const monto = suma(renglones.map((r) => r.monto));
@@ -109,7 +113,7 @@ export function analizar(d: DatosAnalisis, meses: number) {
   };
   const necesario = grupo("Lo necesario", "Casa, servicios, comida, transporte, salud y mascotas.", 50, NECESARIO.map(deCategoria).sort(deMayorAMenor));
   const gustos = grupo("Gustos", "Diversión, suscripciones, ropa y lo demás.", 30, [...GUSTOS.map(deCategoria), diversion].sort(deMayorAMenor));
-  const ahorro = grupo("Ahorro y deudas", "Compras a meses, créditos y tus proyectos.", 20, [aMeses, creditos, proyectos], deudas);
+  const ahorro = grupo("Ahorro y deudas", "Compras a meses, créditos, inversiones y tus proyectos.", 20, [aMeses, creditos, proyectos, inversiones], deudas);
 
   const comprometido = suma([necesario.monto, gustos.monto, deudas]);
   const consejos: Consejo[] = [];
@@ -145,10 +149,10 @@ export function analizar(d: DatosAnalisis, meses: number) {
         detalle: queda > 0 ? `Para imprevistos te quedan ${enteros(queda)} al mes.` : "No te queda nada para imprevistos.",
       });
     }
-    if (pct(proyectos.monto) < PISO_AHORRO) {
+    if (pct(ahorrado) < PISO_AHORRO) {
       consejos.push({
-        estado: pct(proyectos.monto) < PISO_AHORRO / 2 ? "pasado" : "cerca",
-        titulo: proyectos.monto > 0 ? `Ahorras ${de(proyectos.monto)}` : "No has abonado a ningún proyecto",
+        estado: pct(ahorrado) < PISO_AHORRO / 2 ? "pasado" : "cerca",
+        titulo: ahorrado > 0 ? `Ahorras ${de(ahorrado)}` : "No has apartado nada para ahorrar",
         detalle: `Lo recomendado es al menos ${PISO_AHORRO}%, que son ${enteros((d.ingreso * PISO_AHORRO) / 100)} al mes. Puedes apartar algo cada quincena en Proyectos.`,
       });
     }
@@ -164,5 +168,7 @@ export function analizar(d: DatosAnalisis, meses: number) {
   const gravedad: Record<Estado, number> = { pasado: 0, cerca: 1, bien: 2 };
   consejos.sort((a, b) => gravedad[a.estado] - gravedad[b.estado]);
 
-  return { grupos: [necesario, gustos, ahorro], comprometido, libre: centavos(d.ingreso - comprometido), consejos };
+  const grupos = [necesario, gustos, ahorro];
+  const renglones = grupos.flatMap((g) => g.renglones).sort(deMayorAMenor);
+  return { grupos, renglones, comprometido, libre: centavos(d.ingreso - comprometido), consejos };
 }

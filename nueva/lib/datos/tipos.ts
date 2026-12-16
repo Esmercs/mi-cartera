@@ -12,9 +12,12 @@ export const CATEGORIAS = [
   "ropa",
   "hogar",
   "diversion",
+  "inversiones",
   "otros",
 ] as const;
 export type Categoria = (typeof CATEGORIAS)[number];
+/** Lo que se repite, lo de una vez, lo que se debe (créditos y compras a meses) y lo que se guarda. */
+export type GrupoGasto = "fijos" | "gastos" | "deudas" | "ahorro";
 
 export type Intervalo =
   | "quincenal"
@@ -76,6 +79,8 @@ export interface Pendiente {
   /** De una compra a meses: "3 de 12". */
   cuota: number | null;
   cuotas: number | null;
+  categoria: Categoria | null;
+  grupo: GrupoGasto;
 }
 
 export interface Pagado {
@@ -88,6 +93,8 @@ export interface Pagado {
   op: string | null;
   /** "antes": se registró antes de esta app. "proyecto": un abono de antes a un proyecto. */
   origen: "yo" | "otro" | "antes" | "proyecto";
+  categoria: Categoria | null;
+  grupo: GrupoGasto;
 }
 
 export interface Cuenta {
@@ -97,6 +104,27 @@ export interface Cuenta {
   monto: number;
   acreedor: "yo" | "otro";
   estado: "pendiente" | "saldada" | "proxima";
+  vence: string | null;
+  categoria: Categoria | null;
+  grupo: GrupoGasto;
+}
+
+/** Algo que no se repite: lo que compré en esa quincena, o lo que apunté para ella. */
+export interface Extra {
+  id: string;
+  concepto: string;
+  categoria: Categoria;
+  fecha: string;
+  monto: number;
+  mi_parte: number;
+  card_id: string | null;
+  tarjeta: string | null;
+  /** Cuándo sale el dinero, si todavía no sale. */
+  se_paga: string | null;
+  meses: number;
+  /** El movimiento que lo creó y con qué, para corregirlo. Lo de antes de esta app no lo tiene. */
+  op: string | null;
+  registro: Registro | null;
 }
 
 export interface Quincena {
@@ -112,6 +140,7 @@ export interface Quincena {
   cuentas: Cuenta[];
   /** Lo que quedó sin saldar antes. Positivo: me deben. `fin` es la quincena más antigua. */
   anteriores: { fin: string; neto: number } | null;
+  extras: Extra[];
   diversion: {
     presupuesto: number;
     gastado: number;
@@ -294,7 +323,7 @@ export interface DatosAnalisis {
   fijos: Fijo[];
   creditos: Credito[];
   /** Lo que salió de mi dinero cada mes, del más reciente al más viejo. */
-  por_mes: { mes: string; monto: number }[];
+  por_mes: { mes: string; monto: number; grupos: Record<GrupoGasto, number> }[];
 }
 
 export interface Deuda {
@@ -306,6 +335,8 @@ export interface Deuda {
   pagadas: number;
   /** De qué compra viene, si viene de una. */
   compra: { card_id: string | null; tarjeta: string | null } | null;
+  /** Si viene de algo apuntado para después, de qué día. */
+  futuro: string | null;
 }
 
 export interface DatosTarjeta {

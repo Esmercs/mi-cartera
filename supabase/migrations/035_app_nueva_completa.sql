@@ -532,7 +532,8 @@ BEGIN
   SELECT jsonb_build_object(
       'id', d.id, 'concepto', d.concept, 'monto', d.amount, 'fecha', d.due_date,
       'cuotas', d.total_installments, 'pagadas', d.paid_installments,
-      'compra', CASE WHEN e.id IS NOT NULL THEN jsonb_build_object('card_id', e.card_id, 'tarjeta', c.name) END)
+      'compra', CASE WHEN e.id IS NOT NULL THEN jsonb_build_object('card_id', e.card_id, 'tarjeta', c.name) END,
+      'futuro', (SELECT p.projected_date FROM projections p WHERE p.inter_person_debt_id = d.id LIMIT 1))
     INTO r
     FROM inter_person_debts d
     LEFT JOIN card_expenses e ON e.inter_person_debt_id = d.id
@@ -542,14 +543,15 @@ BEGIN
   RETURN r;
 END $$;
 
--- La que se quiere cambiar o quitar: mía, sin saldar y que no venga de una compra.
+-- La que se quiere cambiar o quitar: mía, sin saldar y que no venga de una compra ni de algo apuntado.
 CREATE FUNCTION nq.deuda_suelta(p_id uuid) RETURNS inter_person_debts LANGUAGE plpgsql SET search_path = public AS $$
 DECLARE
   d inter_person_debts;
 BEGIN
   SELECT * INTO d FROM inter_person_debts WHERE id = p_id AND creditor_id = auth.uid() FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'NQ_NO_EXISTE'; END IF;
-  IF EXISTS (SELECT 1 FROM card_expenses WHERE inter_person_debt_id = p_id) THEN RAISE EXCEPTION 'NQ_COMBINACION'; END IF;
+  IF EXISTS (SELECT 1 FROM card_expenses WHERE inter_person_debt_id = p_id)
+     OR EXISTS (SELECT 1 FROM projections WHERE inter_person_debt_id = p_id) THEN RAISE EXCEPTION 'NQ_COMBINACION'; END IF;
   IF d.is_paid THEN RAISE EXCEPTION 'NQ_YA_PAGADO'; END IF;
   RETURN d;
 END $$;
@@ -707,6 +709,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
      AND CASE WHEN i.is_paid AND i.paid_at IS NOT NULL THEN (i.paid_at AT TIME ZONE 'America/Mexico_City')::date
               ELSE nq.inicio(i.due_period_date) END BETWEEN p_desde AND p_hasta
    GROUP BY e.id
+  UNION ALL
+  SELECT p.concept, nq.leer_categoria(p.category), FALSE,
+         round(p.amount * CASE WHEN p.owner_id = auth.uid() THEN 100 - COALESCE(p.shared_pct, 0) ELSE p.shared_pct END / 100, 2)
+    FROM projections p
+   WHERE nq.yo() IS NOT NULL AND (p.owner_id = auth.uid() OR (p.owner_id = (pareja() ->> 'id')::uuid AND p.shared_pct > 0))
+     AND COALESCE(p.paid_at, p.projected_date) BETWEEN p_desde AND p_hasta
 $$;
 
 CREATE FUNCTION public.analisis(p_desde date, p_hasta date) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = public AS $$
@@ -723,12 +731,18 @@ BEGIN
                 WHERE owner_id = auth.uid() AND paid_at BETWEEN p_desde AND p_hasta),
     'fijos', fijos(),
     'creditos', tarjetas() -> 'creditos',
-    'por_mes', (SELECT jsonb_agg(jsonb_build_object('mes', to_char(m, 'YYYY-MM'), 'monto', (
-                    SELECT COALESCE(sum(g.mi_parte), 0)
+    'por_mes', (SELECT jsonb_agg(jsonb_build_object('mes', to_char(m, 'YYYY-MM'), 'monto', s.todo, 'grupos',
+                    jsonb_build_object('fijos', s.fijos, 'gastos', s.gastos, 'deudas', s.deudas, 'ahorro', s.ahorro)) ORDER BY m DESC)
+                  FROM generate_series(date_trunc('month', p_desde), p_hasta, interval '1 month') m
+                 CROSS JOIN LATERAL (
+                    SELECT COALESCE(sum(g.mi_parte), 0) AS todo,
+                           COALESCE(sum(g.mi_parte) FILTER (WHERE g.grupo = 'fijos'), 0) AS fijos,
+                           COALESCE(sum(g.mi_parte) FILTER (WHERE g.grupo = 'gastos'), 0) AS gastos,
+                           COALESCE(sum(g.mi_parte) FILTER (WHERE g.grupo = 'deudas'), 0) AS deudas,
+                           COALESCE(sum(g.mi_parte) FILTER (WHERE g.grupo = 'ahorro'), 0) AS ahorro
                       FROM (VALUES (make_date(extract(year FROM m)::int, extract(month FROM m)::int, 14)),
                                    ((m + interval '1 month - 2 days')::date)) q(fin)
-                     CROSS JOIN LATERAL nq.pagado(q.fin) g)) ORDER BY m DESC)
-                  FROM generate_series(date_trunc('month', p_desde), p_hasta, interval '1 month') m));
+                     CROSS JOIN LATERAL nq.pagado(q.fin) g) s));
 END $$;
 
 -- ═════════════════════════════════════════════════════════════════════════════

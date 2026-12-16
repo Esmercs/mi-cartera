@@ -12,6 +12,7 @@ import { useAviso } from "./aviso";
 import { Circulo } from "./circulo";
 import { Boton, Campo, Opcion } from "./controles";
 import { Hoja } from "./hoja";
+import { dibujoDe, Icono } from "./icono";
 import { useAccion } from "./usar-accion";
 import { usePagarTodo } from "./usar-pagar";
 
@@ -85,15 +86,16 @@ function UnaDeLaTarjeta({ p, periodo, pareja, onListo }: { p: Pendiente; periodo
   const fila = filaDe(p);
   const { marcado, pagar } = usePagarTodo({ fila, periodo }, onListo);
   return (
-    <li className="flex items-start">
-      <Circulo nombre={`Pagar ${p.concepto}, ${pesos(p.monto)}`} marcado={marcado} onClick={pagar} />
-      <div className="ml-1 flex-1 py-3">
+    <li className="flex items-center gap-1">
+      <Icono de={dibujoDe(p.categoria, p.concepto)} grupo={p.grupo} className="mr-2 self-start mt-3" />
+      <div className="min-w-0 flex-1 py-3">
         <p className="flex justify-between gap-3 font-medium">
-          <span>{p.concepto}</span>
+          <span className="min-w-0">{p.concepto}</span>
           <span className="whitespace-nowrap">{pesos(p.monto)}</span>
         </p>
         <Parte p={p} pareja={pareja} />
       </div>
+      <Circulo nombre={`Pagar ${p.concepto}, ${pesos(p.monto)}`} marcado={marcado} onClick={pagar} />
     </li>
   );
 }

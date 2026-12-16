@@ -62,10 +62,17 @@ const gastos: Paso[] = [
   ["2026-12-15", "ale", { monto: 420, concepto: "Cine", categoria: "diversion", de: "diversion" }],
   ["2026-12-16", "lalo", { monto: 850, concepto: "Súper", categoria: "alimentacion", de: "dos" }],
   ["2026-12-16", "ale", { monto: 260, concepto: "Veterinario", categoria: "mascotas", de: "dos" }],
+  ["2026-12-16", "lalo", { monto: 1450, concepto: "Regalo de mamá", medio: BBVA, de: "mio" }],
+  // Lo que ya saben que viene.
+  ["2026-12-16", "lalo", { monto: 2600, concepto: "Cena de Navidad", categoria: "alimentacion", de: "dos", como: "mas_adelante", fecha_pago: "2026-12-24" }],
+  ["2026-12-16", "lalo", { monto: 1800, concepto: "Reyes", de: "dos", como: "mas_adelante", fecha_pago: "2027-01-05" }],
+  ["2026-12-16", "lalo", { monto: 750, concepto: "Verificación del coche", categoria: "transporte", de: "mio", como: "mas_adelante", fecha_pago: "2027-01-12" }],
 ];
 
 await b.hoy("2026-10-01");
 await cambiar("lalo", "guardar_credito", { nombre: "Coche", saldo: 96000, tasa: 13.5, cuota: 3900, dia_pago: 15, de: "dos", paga: "yo" });
+await registrar("lalo", { monto: 2500, concepto: "CETES", categoria: "inversiones", de: "mio", como: "se_repite", intervalo: "quincenal" });
+await registrar("ale", { monto: 800, concepto: "Fondo de ahorro", categoria: "inversiones", de: "mio", como: "se_repite", intervalo: "quincenal" });
 await cambiar("lalo", "guardar_proyecto", { nombre: "Viaje a Oaxaca", costo: 24000, fecha: "2027-07-01", notas: "Vuelos, hotel y comidas", compartido: true });
 await cambiar("lalo", "guardar_proyecto", { nombre: "Cámara", costo: 18000, fecha: null, notas: null, compartido: false });
 await cambiar("ale", "guardar_proyecto", { nombre: "Curso de cerámica", costo: 5200, fecha: "2027-03-01", notas: null, compartido: false });

@@ -77,8 +77,7 @@ export function comosPosibles({ medio, de }: Pick<Borrador, "medio" | "de">): Re
   return [
     "una_vez",
     ...(medio.tipo === "credito" ? (["a_meses"] as const) : []),
-    ...(de !== "otro" ? (["se_repite"] as const) : []),
-    ...(de === "mio" ? (["mas_adelante"] as const) : []),
+    ...(de !== "otro" ? (["se_repite", "mas_adelante"] as const) : []),
   ];
 }
 
@@ -112,7 +111,8 @@ export function validar(b: Borrador, hoy: string, previo?: Fijo): Validacion {
   }
   const concepto = b.concepto.trim();
   if (!concepto) return falta("concepto", "Escribe en qué fue.");
-  if (!b.fecha || b.fecha > hoy) return falta("fecha", "Esa fecha todavía no llega. Elige otra.");
+  if (!b.fecha) return falta("fecha", "Elige la fecha.");
+  if (b.fecha > hoy) return falta("fecha", "Esa fecha todavía no llega. Elige otra.");
 
   const diversion = b.de === "diversion";
   const r: Registro = {
@@ -158,6 +158,29 @@ export function validar(b: Borrador, hoy: string, previo?: Fijo): Validacion {
   return { registro: r };
 }
 
+/** En qué día empieza un gasto extra de esa quincena: hoy, si es la de hoy. */
+export function diaInicial(fin: string, hoy: string): string {
+  const inicio = inicioDeQuincena(fin);
+  return hoy < inicio ? inicio : hoy > fin ? fin : hoy;
+}
+
+/** De quién puede ser un gasto extra de ese día. */
+export const deQuienes = (fecha: string, fin: string, hoy: string): Registro["de"][] => [
+  "dos",
+  "mio",
+  ...(fecha <= hoy ? (["otro"] as const) : []),
+  ...(fecha <= hoy && hoy <= fin ? (["diversion"] as const) : []),
+];
+
+/** Un gasto extra de la quincena que se ve. Si el día todavía no llega, queda apuntado para entonces. */
+export function validarExtra(b: Borrador, fin: string, hoy: string): Validacion {
+  const inicio = inicioDeQuincena(fin);
+  if (b.fecha < inicio || b.fecha > fin) {
+    return { campo: "fecha", mensaje: `Elige un día del ${dia(inicio)} al ${dia(fin)}.` };
+  }
+  return validar(b.fecha > hoy ? { ...b, como: "mas_adelante", fechaPago: b.fecha, fecha: hoy } : b, hoy);
+}
+
 /** Dice qué va a pasar al guardar. */
 export function frase(r: Registro, o: Opciones): string {
   const otro = o.pareja.nombre;
@@ -171,7 +194,8 @@ export function frase(r: Registro, o: Opciones): string {
       : `Se descuenta de Diversión. Quedarían ${pesos(queda)} de ${pesos(presupuesto)}.`;
   }
   if (r.como === "mas_adelante") {
-    return `Aparecerá en la quincena del ${dia(inicioDeQuincena(finDeQuincena(r.fecha_pago!)))}.`;
+    const cuando = `Aparecerá en la quincena del ${dia(inicioDeQuincena(finDeQuincena(r.fecha_pago!)))}.`;
+    return r.de === "dos" ? `${cuando} ${otro} te deberá ${pesos(deOtro)}, su ${o.pct_pareja}%.` : cuando;
   }
 
   const tarjeta = o.tarjetas.find((t) => t.id === r.medio.card_id)?.nombre ?? "tu tarjeta";
@@ -229,15 +253,16 @@ export const simple = (t: string) =>
 // De las migraciones 027 y 028. El orden importa: "gasolina" antes que "gas".
 const PALABRAS: [Categoria, RegExp][] = [
   ["mascotas", /figo|mila|croquet|vet|perrit/],
-  ["transporte", /gasolina|carro|uber|caseta/],
+  ["transporte", /gasolina|carro|coche|uber|caseta|verificacion/],
   ["suscripciones", /netflix|disney|xbox|spotify|hbo|prime|gold/],
-  ["salud", /sggm|doctor|farmacia|nutri|dentista|suero|medicina|enferm/],
+  ["salud", /sggm|doctor|farmacia|nutri|dentista|suero|medicina|enferm|gimnasio/],
   ["vivienda", /renta/],
   ["servicios", /luz|agua|gas|internet|cfe|telmex/],
   ["alimentacion", /comida|despensa|super|torta/],
   ["ropa", /playera|ropa|tenis|pijama|reloj|pantal|vestido/],
   ["hogar", /fabuloso|jabon|limpiador|limpieza|cortina|toallita|aceite/],
   ["diversion", /diversion/],
+  ["inversiones", /cetes|inversion|ahorro|fondo|acciones|afore/],
 ];
 
 /** La última que se usó con ese concepto; si no hay, por palabras; si no, "otros". */

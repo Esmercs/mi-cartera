@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 const EN_MAS = ["/mas", "/movimientos", "/fijos", "/proyectos", "/analisis"];
 
 const CASILLA =
-  "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-menu md:w-full md:flex-none md:flex-row md:justify-start md:gap-3 md:px-4 md:text-base";
+  "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-menu md:w-full md:flex-none md:flex-row md:justify-start md:gap-3 md:px-4 md:text-base";
 
 function Enlace({ href, nombre, icono: Icono, aqui }: { href: string; nombre: string; icono: LucideIcon; aqui: boolean }) {
   return (
@@ -16,7 +16,9 @@ function Enlace({ href, nombre, icono: Icono, aqui }: { href: string; nombre: st
       aria-current={aqui ? "page" : undefined}
       className={`${CASILLA} ${aqui ? "font-semibold text-tinta" : "text-suave"}`}
     >
-      <Icono aria-hidden className="size-6" strokeWidth={aqui ? 2.4 : 1.8} />
+      <span aria-hidden className={`flex h-8 w-14 items-center justify-center rounded-full md:w-10 ${aqui ? "bg-hundido" : ""}`}>
+        <Icono className="size-6" strokeWidth={aqui ? 2.2 : 1.8} />
+      </span>
       {nombre}
     </Link>
   );

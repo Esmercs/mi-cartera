@@ -77,10 +77,10 @@ test("solo ofrece lo que se puede", async ({ page }) => {
   };
   expect(await opciones("¿Con qué?")).toEqual(["BBVA", "BBVA débito", "Efectivo"]);
   expect(await opciones("¿De quién es?")).toEqual(["De los dos", "Mío", "De Ale", "Diversión"]);
-  expect(await opciones("¿Cómo?")).toEqual(["Una vez", "A meses", "Se repite"]);
+  expect(await opciones("¿Cómo?")).toEqual(["Una vez", "A meses", "Se repite", "Más adelante"]);
 
   await elegir(page, "Efectivo");
-  expect(await opciones("¿Cómo?")).toEqual(["Una vez", "Se repite"]);
+  expect(await opciones("¿Cómo?")).toEqual(["Una vez", "Se repite", "Más adelante"]);
   await elegir(page, "Mío");
   expect(await opciones("¿Cómo?")).toEqual(["Una vez", "Se repite", "Más adelante"]);
   await elegir(page, "De Ale");
@@ -224,6 +224,6 @@ test("al volver a la app se pone al día", async ({ page, hacer }) => {
   const antes = await page.getByRole("region", { name: "Toca pagar" }).textContent();
   await hacer.registrar(registro({ de: "mio", como: "mas_adelante", fecha_pago: "2026-12-20", concepto: "Regalo" }));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(page.getByRole("button", { name: "Regalo", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pagar Regalo" })).toBeVisible();
   expect(antes).not.toContain("Regalo");
 });

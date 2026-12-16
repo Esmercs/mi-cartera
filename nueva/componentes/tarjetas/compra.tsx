@@ -10,6 +10,7 @@ import { dia, finDeQuincena, inicioDeQuincena } from "@/lib/fechas";
 import { Campo, Lista } from "../controles";
 import { BotonQuitar, DINERO, Formulario, MAL_MONTO, useFormulario } from "../formulario";
 import { Hoja } from "../hoja";
+import { dibujoDe, Icono } from "../icono";
 import { useOpciones } from "../marco";
 
 function HojaCompra({ c, onCerrar }: { c: Compra; onCerrar: () => void }) {
@@ -108,7 +109,11 @@ export function LineaCompra({ c, hoy }: { c: Compra; hoy: string }) {
     );
   }
   return (
-    <li className="relative flex items-start gap-2 py-3">
+    <li className="relative flex items-start gap-3 py-3">
+      <Icono
+        de={dibujoDe(c.categoria, c.concepto)}
+        grupo={c.automatica ? "fijos" : c.categoria === "inversiones" ? "ahorro" : c.meses > 1 ? "deudas" : "gastos"}
+      />
       <div className="min-w-0 flex-1">
         <p className="flex justify-between gap-3 text-lg">
           {c.mia ? (
@@ -148,7 +153,7 @@ export function LineaCompra({ c, hoy }: { c: Compra; hoy: string }) {
         )}
         {!c.mia && <p className="text-suave">La registró {pareja.nombre}.</p>}
       </div>
-      <ChevronRight aria-hidden className={`mt-0.5 size-5 shrink-0 text-suave ${c.mia ? "" : "invisible"}`} />
+      <ChevronRight aria-hidden className={`-mr-1 mt-0.5 size-5 shrink-0 text-suave ${c.mia ? "" : "invisible"}`} />
       {abierta && <HojaCompra c={c} onCerrar={() => setAbierta(false)} />}
     </li>
   );

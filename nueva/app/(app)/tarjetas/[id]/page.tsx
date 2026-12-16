@@ -3,9 +3,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Detalles } from "@/componentes/detalles";
 import { FilaPago } from "@/componentes/fila-pago";
+import { dibujoDe, Icono } from "@/componentes/icono";
+import { Portada } from "@/componentes/portada";
 import { AjustarSaldo } from "@/componentes/tarjetas/ajustar-saldo";
 import { LineaCompra } from "@/componentes/tarjetas/compra";
 import { BotonTarjeta } from "@/componentes/tarjetas/hoja-tarjeta";
+import { UsoDelLimite } from "@/componentes/tarjetas/uso";
 import { Volver, YaNoEsta } from "@/componentes/volver";
 import { leerQuincena, leerUno } from "@/lib/datos/leer";
 import type { TarjetaCompleta } from "@/lib/datos/tipos";
@@ -27,25 +30,21 @@ export default async function UnaTarjeta({ params }: PageProps<"/tarjetas/[id]">
   );
   return (
     <>
-      <Volver {...TODAS} />
-      <h1 className="mt-1 text-titulo leading-tight font-semibold">
-        {t.nombre} {t.ultimos && <span className="font-normal text-suave">{t.ultimos}</span>}
-      </h1>
-      <p className="mt-5 text-lg text-suave">Debes</p>
-      <p className="mt-1 text-cifra">{pesos(t.saldo)}</p>
-      {t.activa && t.limite > 0 && t.tipo === "credito" && (
-        <p className="mt-3 text-suave">
-          {t.saldo > t.limite
-            ? `Te pasaste ${pesos(t.saldo - t.limite)} del límite de ${pesos(t.limite)}.`
-            : `Te quedan ${pesos(t.limite - t.saldo)} de ${pesos(t.limite)}.`}
-        </p>
-      )}
-      {t.id && t.activa && (
-        <div className="mt-5 flex flex-wrap gap-3">
-          <AjustarSaldo id={t.id} saldo={t.saldo} />
-          <BotonTarjeta t={t} />
-        </div>
-      )}
+      <Portada>
+        <Volver {...TODAS} />
+        <h1 className="mt-1 text-titulo leading-tight font-semibold">
+          {t.nombre} {t.ultimos && <span className="font-normal text-suave">{t.ultimos}</span>}
+        </h1>
+        <p className="mt-5 text-lg text-suave">Debes</p>
+        <p className="mt-1 text-cifra">{pesos(t.saldo)}</p>
+        {t.activa && t.limite > 0 && t.tipo === "credito" && <UsoDelLimite t={t} />}
+        {t.id && t.activa && (
+          <div className="mt-5 flex flex-wrap gap-3">
+            <AjustarSaldo id={t.id} saldo={t.saldo} />
+            <BotonTarjeta t={t} />
+          </div>
+        )}
+      </Portada>
 
       {filas.length > 0 && (
         <section aria-labelledby="toca" className="mt-9">
@@ -71,7 +70,8 @@ export default async function UnaTarjeta({ params }: PageProps<"/tarjetas/[id]">
             ))}
             {t.sueltas.map((s) => (
               <li key={s.id}>
-                <Link href={`/nosotros/deuda/${s.id}`} className="flex items-start gap-2 py-3">
+                <Link href={`/nosotros/deuda/${s.id}`} className="flex items-start gap-3 py-3">
+                  <Icono de={dibujoDe(null, s.concepto)} grupo="deudas" />
                   <span className="min-w-0 flex-1">
                     <span className="block text-lg font-medium">{s.concepto}</span>
                     <span className="block text-suave">Lo debe {pareja}, con tu tarjeta.</span>

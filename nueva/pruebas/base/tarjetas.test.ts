@@ -222,7 +222,8 @@ describe("quitar una compra", () => {
     await idaYVuelta(() => quitar({ que: "compra", id: c.id }));
     await quitar({ que: "compra", id: c.id });
     const q = await ver("lalo", ENE30);
-    expect(q.pagado).toEqual(antes.pagado);
+    // Se quedó en un solo pago: ya no es una compra a meses.
+    expect(q.pagado).toEqual(antes.pagado.map((p) => ({ ...p, grupo: "gastos" })));
     expect(neto(q)).toBe(neto(antes));
     const t = await bbva();
     expect([t.saldo, t.pagadas[0].total]).toEqual([0, 300]);

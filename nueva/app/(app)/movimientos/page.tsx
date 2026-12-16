@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FilaMovimiento } from "@/componentes/movimiento";
+import { Portada, Titulo } from "@/componentes/portada";
 import { llamar } from "@/lib/datos/llamar";
 import type { Movimiento } from "@/lib/datos/tipos";
 
@@ -15,10 +16,11 @@ export default async function Movimientos({ searchParams }: PageProps<"/movimien
   const lista = await llamar<Movimiento[]>("movimientos", { p_limite: Math.trunc(cuantos) });
   return (
     <>
-      <h1 className="text-titulo leading-tight font-semibold">Movimientos</h1>
-      <p className="mt-1 text-suave">Lo que registraste, pagaste, confirmaste o cambiaste.</p>
+      <Portada>
+        <Titulo nota="Lo que registraste, pagaste, confirmaste o cambiaste.">Movimientos</Titulo>
+      </Portada>
       {lista.length ? (
-        <ul className="mt-4 divide-y divide-linea">
+        <ul className="divide-y divide-linea">
           {lista.map((m) => (
             <FilaMovimiento key={m.op} m={m} />
           ))}

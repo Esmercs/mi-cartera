@@ -32,6 +32,12 @@ CREATE TABLE IF NOT EXISTS projections (
 );
 ALTER TABLE projections ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON projections FROM anon;
+-- Lo apuntado para después también puede ser de los dos: la parte de la otra persona es una deuda
+-- que vence ese día, como en cualquier compra.
+ALTER TABLE projections
+  ADD COLUMN IF NOT EXISTS category             TEXT,
+  ADD COLUMN IF NOT EXISTS shared_pct           NUMERIC(5,2),
+  ADD COLUMN IF NOT EXISTS inter_person_debt_id UUID REFERENCES inter_person_debts(id) ON DELETE SET NULL;
 
 -- Cada acción hecha en la app nueva, con lo que cambió, para poder deshacerla exactamente.
 -- El identificador lo crea el teléfono: si la misma acción llega dos veces, solo cuenta una.
@@ -541,7 +547,13 @@ END $$;
 
 CREATE FUNCTION nq.leer_categoria(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE WHEN t = ANY (ARRAY['vivienda', 'servicios', 'alimentacion', 'transporte', 'suscripciones',
-                                  'salud', 'mascotas', 'ropa', 'hogar', 'diversion']) THEN t ELSE 'otros' END
+                                  'salud', 'mascotas', 'ropa', 'hogar', 'diversion', 'inversiones']) THEN t ELSE 'otros' END
+$$;
+
+-- De qué es un gasto en la gráfica de Inicio: lo que se repite, lo de una vez, lo que se debe
+-- (créditos y compras a meses) y lo que se guarda.
+CREATE FUNCTION nq.grupo(categoria text, fijo boolean, deuda boolean) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN categoria = 'inversiones' THEN 'ahorro' WHEN fijo THEN 'fijos' WHEN deuda THEN 'deudas' ELSE 'gastos' END
 $$;
 
 -- La tarjeta de {tipo, card_id}: que exista, que la pueda usar y que sea del tipo que dice. NULL es efectivo.
@@ -655,8 +667,7 @@ BEGIN
      OR de <> ALL (ARRAY['mio', 'dos', 'otro', 'diversion'])
      OR como <> ALL (ARRAY['una_vez', 'a_meses', 'se_repite', 'mas_adelante'])
      OR (de = 'diversion' AND como <> 'una_vez')
-     OR (de = 'otro' AND como IN ('se_repite', 'mas_adelante'))
-     OR (de = 'dos' AND como = 'mas_adelante') THEN
+     OR (de = 'otro' AND como IN ('se_repite', 'mas_adelante')) THEN
     RAISE EXCEPTION 'NQ_COMBINACION';
   END IF;
   IF dia > nq.hoy() THEN RAISE EXCEPTION 'NQ_FECHA'; END IF;
@@ -672,8 +683,18 @@ BEGIN
 
   IF como = 'mas_adelante' THEN
     IF fecha IS NULL OR fecha < nq.hoy() THEN RAISE EXCEPTION 'NQ_FECHA'; END IF;
+    IF de = 'dos' THEN
+      pct := nq.porcentaje(nq.otro());
+      -- Sin tarjeta: la vieja la sumaría a su saldo.
+      e := nq.insertar('inter_person_debts', jsonb_build_object(
+        'creditor_id', auth.uid(), 'debtor_id', pareja() ->> 'id', 'concept', concepto,
+        'amount', round(monto * pct / 100, 2), 'due_date', fecha, 'paid_installments', 0));
+      deuda := (e -> 'despues' ->> 'id')::uuid;
+      efectos := efectos || e;
+    END IF;
     efectos := efectos || nq.insertar('projections', jsonb_build_object(
-      'owner_id', auth.uid(), 'concept', concepto, 'amount', monto, 'projected_date', fecha, 'card_id', tarjeta));
+      'owner_id', auth.uid(), 'concept', concepto, 'amount', monto, 'projected_date', fecha, 'card_id', tarjeta,
+      'category', categoria, 'shared_pct', CASE WHEN de = 'dos' THEN pct END, 'inter_person_debt_id', deuda));
     RETURN nq.concluir(p_op, concepto, monto, efectos);
   END IF;
 
@@ -745,12 +766,12 @@ END $$;
 -- Los fijos y créditos que tocan en una quincena según su día de pago o su fecha.
 CREATE FUNCTION nq.tocan(p_fin date)
 RETURNS TABLE (tipo text, id uuid, concepto text, de_los_dos boolean, paga text, card_id uuid,
-               total numeric, vence date, por_fecha boolean, cobra_tarjeta boolean)
+               total numeric, vence date, por_fecha boolean, cobra_tarjeta boolean, categoria text)
 LANGUAGE sql STABLE SET search_path = public AS $$
   SELECT 'fijo', r.id, r.concept, r.ownership = 'shared', r.paid_by, r.card_id, r.total_amount,
          CASE WHEN nq.mensual(r.interval_type) THEN nq.inicio(p_fin) ELSE r.next_payment_date END,
          NOT nq.mensual(r.interval_type),
-         r.card_id IS NOT NULL AND r.next_charge_date IS NOT NULL
+         r.card_id IS NOT NULL AND r.next_charge_date IS NOT NULL, r.category
     FROM recurring_expenses r
    WHERE r.is_active AND r.ownership IN ('shared', nq.yo())
      AND CASE WHEN nq.mensual(r.interval_type)
@@ -758,7 +779,7 @@ LANGUAGE sql STABLE SET search_path = public AS $$
               ELSE r.next_payment_date BETWEEN nq.inicio(p_fin) AND p_fin END
   UNION ALL
   SELECT 'credito', c.id, c.name, c.ownership = 'shared', c.paid_by, NULL, c.monthly_payment,
-         nq.inicio(p_fin), FALSE, FALSE
+         nq.inicio(p_fin), FALSE, FALSE, NULL
     FROM credits c
    WHERE c.is_active AND c.ownership IN ('shared', nq.yo())
      AND c.payment_day = nq.dia_pago(p_fin) AND nq.ya_existia(c.created_at, p_fin)
@@ -798,7 +819,8 @@ $$;
 CREATE FUNCTION nq.pendientes(p_fin date)
 RETURNS TABLE (tipo text, id uuid, concepto text, cubre date, vence date, vencido boolean,
                monto numeric, mi_parte numeric, parte_otro numeric,
-               card_id uuid, tarjeta text, tarjeta_credito boolean, variable boolean, cuota int, cuotas int)
+               card_id uuid, tarjeta text, tarjeta_credito boolean, variable boolean, cuota int, cuotas int,
+               categoria text, grupo text)
 LANGUAGE sql STABLE SET search_path = public AS $$
   WITH desde AS (
     SELECT CASE WHEN p_fin = nq.quincena_actual() THEN '-infinity'::date ELSE nq.inicio(p_fin) END AS dia
@@ -817,7 +839,8 @@ LANGUAGE sql STABLE SET search_path = public AS $$
   repetidos AS (
     SELECT t.tipo, t.id, t.concepto, q.fin AS cubre, t.vence, t.card_id,
            CASE WHEN t.de_los_dos AND t.paga = 'each' THEN nq.parte(t.total, nq.yo()) ELSE t.total END AS total,
-           CASE WHEN t.de_los_dos THEN nq.parte(t.total, nq.yo()) ELSE t.total END AS mio
+           CASE WHEN t.de_los_dos THEN nq.parte(t.total, nq.yo()) ELSE t.total END AS mio,
+           t.categoria
       FROM quincenas q CROSS JOIN LATERAL nq.tocan(q.fin) t
      WHERE CASE WHEN t.por_fecha THEN q.por_fecha ELSE q.por_mes END
        AND NOT t.cobra_tarjeta AND (NOT t.de_los_dos OR t.paga IN ('each', nq.yo()))
@@ -825,7 +848,8 @@ LANGUAGE sql STABLE SET search_path = public AS $$
     -- Los que cobra la tarjeta tocan cuando los cobra. Hecho el cargo, lo que se paga es su cuota.
     SELECT 'fijo', r.id, r.concept, p_fin, cargo.dia, r.card_id,
            CASE WHEN r.ownership = 'shared' AND r.paid_by = 'each' THEN nq.parte(r.total_amount, nq.yo()) ELSE r.total_amount END,
-           CASE WHEN r.ownership = 'shared' THEN nq.parte(r.total_amount, nq.yo()) ELSE r.total_amount END
+           CASE WHEN r.ownership = 'shared' THEN nq.parte(r.total_amount, nq.yo()) ELSE r.total_amount END,
+           r.category
       FROM recurring_expenses r
       CROSS JOIN LATERAL nq.cae_en(r.next_charge_date, r.interval_type, nq.inicio(p_fin), p_fin) AS cargo(dia)
      WHERE r.is_active AND r.card_id IS NOT NULL AND cargo.dia IS NOT NULL
@@ -839,7 +863,8 @@ LANGUAGE sql STABLE SET search_path = public AS $$
                 ELSE i.amount END AS mio,
            COALESCE(pago.suma, 0) AS pagado, COALESCE(pago.cerrado, FALSE) AS cerrado, NULL::numeric AS tope,
            r.id IS NOT NULL AS variable,
-           CASE WHEN e.months > 1 THEN i.number END AS cuota, CASE WHEN e.months > 1 THEN e.months END AS cuotas
+           CASE WHEN e.months > 1 THEN i.number END AS cuota, CASE WHEN e.months > 1 THEN e.months END AS cuotas,
+           COALESCE(r.category, e.category) AS categoria, nq.grupo(COALESCE(r.category, e.category), r.id IS NOT NULL, e.months > 1) AS grupo
       FROM desde, card_expense_installments i
       JOIN card_expenses e ON e.id = i.expense_id
       LEFT JOIN recurring_expenses r ON r.id = e.source_id AND e.source LIKE 'recurring-%'
@@ -849,15 +874,17 @@ LANGUAGE sql STABLE SET search_path = public AS $$
        AND i.due_period_date BETWEEN desde.dia AND p_fin
     UNION ALL
     SELECT t.tipo, t.id, t.concepto, t.cubre, t.vence, t.card_id, t.total, t.mio, pago.suma, pago.cerrado,
-           CASE t.tipo WHEN 'credito' THEN nq.saldo_credito(t.id) END, TRUE, NULL, NULL
+           CASE t.tipo WHEN 'credito' THEN nq.saldo_credito(t.id) END, TRUE, NULL, NULL,
+           t.categoria, nq.grupo(t.categoria, t.tipo = 'fijo', t.tipo = 'credito')
       FROM repetidos t
       CROSS JOIN LATERAL nq.pagado_de(t.tipo, t.id, t.concepto, t.card_id, t.cubre) pago
      WHERE t.tipo <> 'fijo' OR NOT EXISTS (
        SELECT 1 FROM card_expense_installments i JOIN card_expenses e ON e.id = i.expense_id
         WHERE e.owner_id = auth.uid() AND e.source_id = t.id AND e.source LIKE 'recurring-%' AND i.due_period_date = t.cubre)
     UNION ALL
-    SELECT 'futuro', p.id, p.concept, quincena_end(p.projected_date), p.projected_date, p.card_id, p.amount, p.amount,
-           0, FALSE, NULL, TRUE, NULL, NULL
+    SELECT 'futuro', p.id, p.concept, quincena_end(p.projected_date), p.projected_date, p.card_id, p.amount,
+           p.amount - round(p.amount * COALESCE(p.shared_pct, 0) / 100, 2),
+           0, FALSE, NULL, TRUE, NULL, NULL, p.category, nq.grupo(p.category, FALSE, FALSE)
       FROM desde, projections p
      WHERE p.owner_id = auth.uid() AND NOT p.is_paid AND p.projected_date BETWEEN desde.dia AND p_fin
   ),
@@ -875,13 +902,14 @@ LANGUAGE sql STABLE SET search_path = public AS $$
       FROM resta r
   )
   SELECT f.tipo, f.id, f.concepto, f.cubre, f.vence, f.cubre < p_fin, f.sale, f.mia, f.sale - f.mia,
-         f.card_id, c.name, COALESCE(c.card_type = 'credit', FALSE), f.variable, f.cuota, f.cuotas
+         f.card_id, c.name, COALESCE(c.card_type = 'credit', FALSE), f.variable, f.cuota, f.cuotas, f.categoria, f.grupo
     FROM final f LEFT JOIN cards c ON c.id = f.card_id
 $$;
 
 -- Lo que ya salió de mi dinero en una quincena: mis pagos y lo que le di a la otra persona.
 CREATE FUNCTION nq.pagado(p_fin date)
-RETURNS TABLE (id uuid, concepto text, tarjeta text, mi_parte numeric, fecha date, op uuid, origen text, creado timestamptz)
+RETURNS TABLE (id uuid, concepto text, tarjeta text, mi_parte numeric, fecha date, op uuid, origen text, creado timestamptz,
+               categoria text, grupo text)
 LANGUAGE sql STABLE SET search_path = public AS $$
   SELECT pp.id, pp.concept, c.name,
          -- La vieja guardó completa la cuota de una compra de los dos.
@@ -889,28 +917,44 @@ LANGUAGE sql STABLE SET search_path = public AS $$
               THEN pp.amount - round(pp.amount * COALESCE(e.shared_pct, 0) / 100, 2) ELSE pp.amount END,
          pp.paid_at, o.id,
          CASE WHEN o.id IS NOT NULL THEN 'yo' WHEN pp.operation_id IS NOT NULL THEN 'otro' ELSE 'antes' END,
-         pp.created_at
+         pp.created_at, COALESCE(r.category, e.category, f.category),
+         nq.grupo(COALESCE(r.category, e.category, f.category), r.id IS NOT NULL,
+                  k.id IS NOT NULL OR e.months > 1 OR pp.concept = 'Abono extra ' || c.name OR EXISTS (
+                    SELECT 1 FROM inter_person_debts d WHERE d.debtor_id = auth.uid() AND d.total_installments > 1
+                       AND pp.concept = 'Pago a ' || initcap(nq.otro()) || ': ' || d.concept))
     FROM period_payments pp
     JOIN periods p ON p.id = pp.period_id
     LEFT JOIN cards c ON c.id = pp.card_id
     LEFT JOIN card_expense_installments i ON i.id = pp.installment_id
     LEFT JOIN card_expenses e ON e.id = i.expense_id
+    LEFT JOIN projections f ON f.id = pp.projection_id
+    -- La vieja no guardó de qué era cada pago: se reconoce por su nombre.
+    LEFT JOIN LATERAL (
+      SELECT x.id, x.category FROM recurring_expenses x
+       WHERE x.id = pp.recurring_expense_id OR (e.source LIKE 'recurring-%' AND x.id = e.source_id)
+          OR (pp.operation_id IS NULL AND pp.installment_id IS NULL AND x.concept = pp.concept)
+       ORDER BY x.is_active DESC, x.id LIMIT 1) r ON TRUE
+    LEFT JOIN LATERAL (
+      SELECT x.id FROM credits x
+       WHERE x.id = pp.credit_id OR (pp.operation_id IS NULL AND pp.installment_id IS NULL AND x.name = pp.concept)
+       ORDER BY x.id LIMIT 1) k ON TRUE
     LEFT JOIN app_operations o ON o.id = pp.operation_id AND o.owner_id = auth.uid()
    WHERE p.owner_id = auth.uid() AND p.period_date = p_fin
   UNION ALL
   SELECT s.id, s.concepto, NULL, s.amount, s.paid_at, o.id,
          CASE WHEN o.id IS NOT NULL THEN 'yo' WHEN s.notes = nq.marca() THEN 'otro' ELSE s.origen END,
-         s.created_at
-    FROM (SELECT x.id, r.concept AS concepto, x.amount, x.paid_at, x.notes, x.created_at, 'antes' AS origen
+         s.created_at, s.categoria, s.grupo
+    FROM (SELECT x.id, r.concept AS concepto, x.amount, x.paid_at, x.notes, x.created_at, 'antes' AS origen,
+                 r.category AS categoria, nq.grupo(r.category, TRUE, FALSE) AS grupo
             FROM internal_debt_settlements x JOIN recurring_expenses r ON r.id = x.recurring_expense_id
            WHERE x.payer = nq.yo() AND x.period_date = p_fin AND x.amount > 0
           UNION ALL
-          SELECT x.id, c.name, x.amount, x.paid_at, x.notes, x.created_at, 'antes'
+          SELECT x.id, c.name, x.amount, x.paid_at, x.notes, x.created_at, 'antes', NULL, 'deudas'
             FROM credit_settlements x JOIN credits c ON c.id = x.credit_id
            WHERE x.payer = nq.yo() AND x.period_date = p_fin AND x.amount > 0
           UNION ALL
           -- Lo que aparté para un proyecto también salió.
-          SELECT x.id, p.name, x.amount, x.paid_at, NULL, x.created_at, 'proyecto'
+          SELECT x.id, p.name, x.amount, x.paid_at, NULL, x.created_at, 'proyecto', NULL, 'ahorro'
             FROM project_payments x JOIN projects p ON p.id = x.project_id
            WHERE x.owner_id = auth.uid() AND x.paid_at BETWEEN nq.inicio(p_fin) AND p_fin) s
     LEFT JOIN app_operations o ON o.owner_id = auth.uid() AND o.undone_at IS NULL
@@ -920,11 +964,12 @@ $$;
 -- Lo que nos debemos en una quincena. Las mismas cuentas que hace la app vieja, para que el neto
 -- coincida: fijos y créditos que adelanta una persona, más las deudas que ya vencieron.
 CREATE FUNCTION nq.cuentas(p_fin date)
-RETURNS TABLE (tipo text, id uuid, concepto text, monto numeric, acreedor text, estado text)
+RETURNS TABLE (tipo text, id uuid, concepto text, monto numeric, acreedor text, estado text, vence date, categoria text, grupo text)
 LANGUAGE sql STABLE SET search_path = public AS $$
   SELECT t.tipo, t.id, t.concepto, COALESCE(s.amount, nq.parte(t.total, d.deudor)),
          CASE t.paga WHEN nq.yo() THEN 'yo' ELSE 'otro' END,
-         CASE WHEN s.amount IS NULL THEN 'pendiente' ELSE 'saldada' END
+         CASE WHEN s.amount IS NULL THEN 'pendiente' ELSE 'saldada' END,
+         t.vence, t.categoria, nq.grupo(t.categoria, t.tipo = 'fijo', t.tipo = 'credito')
     FROM nq.tocan(p_fin) t
     CROSS JOIN LATERAL (SELECT CASE t.paga WHEN 'lalo' THEN 'ale' ELSE 'lalo' END AS deudor) d
     LEFT JOIN LATERAL (
@@ -939,10 +984,37 @@ LANGUAGE sql STABLE SET search_path = public AS $$
   UNION ALL
   SELECT 'deuda', d.id, d.concept, d.amount,
          CASE d.creditor_id WHEN auth.uid() THEN 'yo' ELSE 'otro' END,
-         CASE WHEN d.due_date > p_fin THEN 'proxima' ELSE 'pendiente' END
+         CASE WHEN d.due_date > p_fin THEN 'proxima' ELSE 'pendiente' END,
+         d.due_date, NULL, nq.grupo(NULL, FALSE, d.total_installments > 1)
     FROM inter_person_debts d
    WHERE auth.uid() IN (d.debtor_id, d.creditor_id) AND NOT d.is_paid
      AND (d.due_date IS NULL OR d.due_date <= nq.siguiente_quincena(p_fin))
+$$;
+
+-- Lo que no se repite: lo que compré en esa quincena y lo que apunté para ella. `se_paga` es el
+-- día en que sale el dinero, si todavía no sale.
+CREATE FUNCTION nq.extras(p_fin date)
+RETURNS TABLE (id uuid, concepto text, categoria text, fecha date, monto numeric, mi_parte numeric,
+               card_id uuid, tarjeta text, se_paga date, meses int, op uuid, registro jsonb, creado timestamptz)
+LANGUAGE sql STABLE SET search_path = public AS $$
+  SELECT x.id, x.concepto, nq.leer_categoria(x.categoria), x.fecha, x.monto, x.monto - round(x.monto * x.pct / 100, 2),
+         x.card_id, c.name, x.se_paga, x.meses, o.id,
+         jsonb_build_object('fecha', (o.created_at AT TIME ZONE 'America/Mexico_City')::date) || o.payload, x.creado
+    FROM (SELECT e.id, e.concept AS concepto, e.category AS categoria, e.purchase_date AS fecha, e.total_amount AS monto,
+                 CASE WHEN e.is_shared THEN COALESCE(e.shared_pct, 0) ELSE 0 END AS pct, e.card_id, e.months AS meses,
+                 (SELECT nq.inicio(min(i.due_period_date)) FROM card_expense_installments i
+                   WHERE i.expense_id = e.id AND NOT i.is_paid) AS se_paga, e.created_at AS creado
+            FROM card_expenses e
+           WHERE e.owner_id = auth.uid() AND e.expense_type = 'compra' AND e.source NOT LIKE 'recurring-%'
+             AND e.purchase_date BETWEEN nq.inicio(p_fin) AND p_fin
+          UNION ALL
+          SELECT p.id, p.concept, p.category, p.projected_date, p.amount, COALESCE(p.shared_pct, 0), p.card_id, 1,
+                 CASE WHEN NOT p.is_paid THEN p.projected_date END, p.created_at
+            FROM projections p
+           WHERE p.owner_id = auth.uid() AND p.projected_date BETWEEN nq.inicio(p_fin) AND p_fin) x
+    LEFT JOIN cards c ON c.id = x.card_id
+    LEFT JOIN app_operations o ON o.owner_id = auth.uid() AND o.undone_at IS NULL AND o.kind = 'registrar'
+         AND o.effects @> jsonb_build_array(jsonb_build_object('despues', jsonb_build_object('id', x.id)))
 $$;
 
 -- Lo que hay que hacer al abrir la app, por si nadie la había abierto: crear la quincena,
@@ -1057,6 +1129,7 @@ BEGIN
                      FROM nq.quincenas_antes_de(LEAST(termina, nq.quincena_actual())) q
                      CROSS JOIN LATERAL nq.cuentas(q) c
                     WHERE c.tipo <> 'deuda' AND c.estado = 'pendiente'),
+    'extras', (SELECT COALESCE(jsonb_agg(to_jsonb(x) - 'creado' ORDER BY x.fecha DESC, x.creado DESC), '[]') FROM nq.extras(termina) x),
     'diversion', nq.diversion(termina));
 END $$;
 
@@ -1186,6 +1259,8 @@ DECLARE
   q        date;
   saldo    numeric;
   proxima  date;
+  f        projections;
+  d        inter_person_debts;
 BEGIN
   SELECT * INTO x FROM nq.pendientes(p_vista) p WHERE p.tipo = p_tipo AND p.id = p_id AND p.cubre = p_cubre;
   IF NOT FOUND THEN RAISE EXCEPTION 'NQ_YA_PAGADO'; END IF;
@@ -1207,6 +1282,8 @@ BEGIN
     SELECT * INTO c FROM credits WHERE id = p_id;
     saldo := nq.saldo_credito(p_id);
     monto := LEAST(monto, saldo);
+  ELSIF p_tipo = 'futuro' THEN
+    SELECT * INTO f FROM projections WHERE id = p_id;
   END IF;
 
   -- Una compra vale lo que vale. Un fijo puede llegar por otra cantidad.
@@ -1218,6 +1295,7 @@ BEGIN
   mia := CASE
     WHEN monto = x.monto THEN x.mi_parte
     WHEN g.is_shared THEN monto - round(monto * COALESCE(g.shared_pct, 0) / 100, 2)
+    WHEN f.id IS NOT NULL THEN monto - round(monto * COALESCE(f.shared_pct, 0) / 100, 2)
     WHEN x.parte_otro > 0 THEN nq.parte(previo + monto, nq.yo()) - nq.parte(previo, nq.yo())
     ELSE monto END;
 
@@ -1259,6 +1337,18 @@ BEGIN
     efectos := efectos || nq.actualizar('projections', p_id, CASE WHEN completo
       THEN jsonb_build_object('is_paid', TRUE, 'paid_at', fecha, 'amount', monto)
       ELSE jsonb_build_object('amount', x.monto - monto) END);
+    -- Costó otra cantidad: la parte de la otra persona también cambia.
+    real := round((monto - x.monto) * COALESCE(f.shared_pct, 0) / 100, 2);
+    IF completo AND real <> 0 THEN
+      SELECT * INTO d FROM inter_person_debts WHERE id = f.inter_person_debt_id FOR UPDATE;
+      IF d.is_paid IS FALSE AND d.amount + real > 0 THEN
+        efectos := efectos || nq.actualizar('inter_person_debts', d.id, jsonb_build_object('amount', d.amount + real));
+      ELSIF d.is_paid AND real > 0 THEN
+        efectos := efectos || nq.insertar('inter_person_debts', jsonb_build_object(
+          'creditor_id', auth.uid(), 'debtor_id', d.debtor_id, 'concept', x.concepto,
+          'amount', real, 'due_date', d.due_date, 'paid_installments', 0));
+      END IF;
+    END IF;
   END IF;
 
   IF periodo IS NOT NULL AND mia > 0 THEN

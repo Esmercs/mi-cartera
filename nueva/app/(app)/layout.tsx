@@ -1,9 +1,18 @@
+import type { Viewport } from "next";
 import { salir } from "@/app/(auth)/acciones";
 import { Boton } from "@/componentes/controles";
 import { Marco } from "@/componentes/marco";
 import { leerOpciones } from "@/lib/datos/leer";
 import type { Opciones } from "@/lib/datos/tipos";
 import { mensajeDeError } from "@/lib/errores";
+
+// La barra del teléfono sigue el color de la portada.
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#15332a" },
+    { media: "(prefers-color-scheme: dark)", color: "#17332a" },
+  ],
+};
 
 export default async function Layout({ children }: LayoutProps<"/">) {
   let opciones: Opciones;

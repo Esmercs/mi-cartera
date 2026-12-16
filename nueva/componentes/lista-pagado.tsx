@@ -6,6 +6,7 @@ import type { Pagado } from "@/lib/datos/tipos";
 import { pesos, suma } from "@/lib/dinero";
 import { dia } from "@/lib/fechas";
 import { useDeshacer } from "./aviso";
+import { dibujoDe, Icono, PROYECTO } from "./icono";
 
 export function ListaPagado({ pagado, pareja }: { pagado: Pagado[]; pareja: string }) {
   const { deshacer, ocupado } = useDeshacer();
@@ -20,7 +21,8 @@ export function ListaPagado({ pagado, pareja }: { pagado: Pagado[]; pareja: stri
       <p className="text-suave">Aquí se cuenta solo tu parte.</p>
       <ul className="mt-2 divide-y divide-linea">
         {pagado.map((p) => (
-          <li key={p.id} className="flex items-center gap-3 py-3">
+          <li key={p.id} className="flex items-start gap-3 py-3">
+            <Icono de={p.origen === "proyecto" ? PROYECTO : dibujoDe(p.categoria, p.concepto)} grupo={p.grupo} />
             <div className="min-w-0 flex-1">
               <p className="font-medium">{p.concepto}</p>
               <p className="text-suave">
@@ -46,7 +48,7 @@ export function ListaPagado({ pagado, pareja }: { pagado: Pagado[]; pareja: stri
                 </button>
               )}
             </div>
-            <span className="self-start">{pesos(p.mi_parte)}</span>
+            <span className="font-medium whitespace-nowrap">{pesos(p.mi_parte)}</span>
           </li>
         ))}
       </ul>
