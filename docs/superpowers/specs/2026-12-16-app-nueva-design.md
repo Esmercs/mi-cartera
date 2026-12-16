@@ -198,18 +198,21 @@ desde "Más". Si algo ya no se puede deshacer porque otro movimiento depende de 
 cuál hay que deshacer primero.
 
 Solo incluye lo hecho en la app nueva. Lo registrado en la vieja se ve en "Pagado", sin
-opción de corregir, con la nota "Se registró en la app anterior" [Propuesta]: la vieja no
+opción de corregir, con la nota "Es de antes y no se puede deshacer" [Propuesta]: la vieja no
 guardó qué más movió cada pago, y adivinarlo arriesga los saldos.
 
-### 4.5 Tarjetas (parte 2)
+### 4.5 Tarjetas
 
 Una línea por tarjeta con su saldo y lo que vence; dentro, compras, meses restantes y
 ajuste de saldo. Los créditos y préstamos van en la misma pantalla, debajo.
 
-### 4.6 Más (parte 3)
+### 4.6 Más
 
-Gastos fijos, Proyectos, Análisis, Ingreso y Movimientos. Mientras no estén listos, "Más"
-enlaza a esas pantallas en la app vieja; Ingreso y Movimientos sí van desde la parte 1.
+Gastos fijos, Proyectos, Análisis, Ingreso y Movimientos, todo dentro de la app nueva.
+
+**Cambio del 2026-12-16** [Lalo]: "No quiero que vincules para nada la app anterior, que todo
+sea nuevo y nativo". La app nueva no enlaza ni menciona a la vieja en ningún lado, y se
+publica hasta que tenga todo. Los datos sí se conservan.
 
 ## 5. Aspecto
 
@@ -342,7 +345,7 @@ del otro. Si hay alguno, se les pregunta cómo tratarlo.
 
 **Parte 1. Lo de todos los días.** Entrar, Inicio, +, Nosotros, Movimientos, Ingreso e
 instalación en el celular. Incluye calcular los intereses de los créditos igual que hoy,
-porque desde Inicio ya se pueden pagar. Al terminar, pueden usarla a diario.
+porque desde Inicio ya se pueden pagar.
 
 **Parte 2. Tarjetas y créditos.** El saldo de cada tarjeta incluye, como hoy, las deudas
 entre personas ligadas a la tarjeta que no vienen de una compra.
@@ -352,7 +355,8 @@ entre personas ligadas a la tarjeta que no vienen de una compra.
 **Cierre.** Tras una quincena completa sin volver a la vieja, y con el visto bueno de los
 dos, la dirección vieja redirige a la nueva. No se borra nada de la base.
 
-Antes de las partes 2 y 3 se enseñan sus pantallas para aprobarlas.
+Las tres partes se enseñan juntas en pantalla para aprobarlas, y se publican juntas
+(cambio del 2026-12-16).
 
 ## 10. Técnica
 
