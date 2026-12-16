@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { cuenta, quincena } from "./ejemplos";
-import { resumenNosotros } from "./nosotros";
+import { fraseNeto, resumenNosotros } from "./nosotros";
 
 test("el neto y su desglose: lo que me deben primero, de mayor a menor", () => {
   const r = resumenNosotros(quincena());
@@ -21,3 +21,9 @@ test("lo próximo y lo saldado van aparte y no suman", () => {
   expect(r.neto).toBe(-30);
   expect([r.pendientes.length, r.proximas.length, r.saldadas.length]).toEqual([1, 1, 1]);
 });
+
+test.each([
+  [1320, "Ale te debe $1,320"],
+  [-250.5, "Le debes $250.50 a Ale"],
+  [0, "Están a mano"],
+])("un neto de %s se lee «%s»", (neto, texto) => expect(fraseNeto(neto, "Ale")).toBe(texto));

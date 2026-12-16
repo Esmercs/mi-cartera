@@ -21,6 +21,7 @@ await b.admin(
      ($1, $3, 'lalo', 'Rappi', 'credit', '2026-01-10'), ($2, $4, 'ale', 'Nu', 'credit', '2026-01-10')`,
   [RAPPI, NU, ids.lalo, ids.ale],
 );
+await b.admin("update recurring_expenses set concept = 'Gimnasio', total_amount = 650 where id = $1", [ids.secreto]);
 for (const [dia, quien, r] of [
   ["2026-11-20", "lalo", { monto: 14400, concepto: "Refrigerador", categoria: "hogar", medio: BBVA, de: "dos", como: "a_meses", meses: 12 }],
   ["2026-12-03", "lalo", { monto: 1240, concepto: "Despensa", categoria: "alimentacion", medio: BBVA, de: "dos" }],

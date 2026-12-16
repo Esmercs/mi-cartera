@@ -332,16 +332,19 @@ END $$;
 CREATE FUNCTION nq.apartar(p_op uuid, p_tipo text, p_datos jsonb) RETURNS jsonb
 LANGUAGE plpgsql SET search_path = public AS $$
 DECLARE
-  previo jsonb;
+  previo  jsonb;
+  mandado jsonb;
 BEGIN
   INSERT INTO app_operations (id, owner_id, kind, summary, amount, payload)
   VALUES (p_op, auth.uid(), p_tipo, '', 0, p_datos)
   ON CONFLICT (id) DO NOTHING;
   IF FOUND THEN RETURN NULL; END IF;
 
-  SELECT result INTO previo FROM app_operations
+  SELECT result, payload INTO previo, mandado FROM app_operations
    WHERE id = p_op AND owner_id = auth.uid() AND kind = p_tipo;
   IF previo IS NULL THEN RAISE EXCEPTION 'NQ_NO_EXISTE'; END IF;
+  -- Se guardó, la respuesta no llegó y la persona cambió algo antes de reintentar.
+  IF mandado IS DISTINCT FROM p_datos THEN RAISE EXCEPTION 'NQ_YA_GUARDADO'; END IF;
   RETURN previo;
 END $$;
 
@@ -956,8 +959,8 @@ $$;
 -- Todo lo que necesitan Inicio y Nosotros, en una sola consulta. No escribe nada.
 CREATE FUNCTION public.quincena(p_fin date) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = public AS $$
 DECLARE
-  -- "fecha" puede ser cualquier día de la quincena.
-  termina date := quincena_end(p_fin);
+  -- Puede ser cualquier día de la quincena. Sin fecha, la de hoy.
+  termina date := quincena_end(COALESCE(p_fin, nq.hoy()));
 BEGIN
   IF nq.yo() IS NULL THEN RAISE EXCEPTION 'NQ_SIN_ACCESO'; END IF;
   RETURN jsonb_build_object(

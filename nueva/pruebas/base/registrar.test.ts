@@ -284,6 +284,13 @@ describe("registrar", () => {
 });
 
 describe("repetir y deshacer", () => {
+  test("repetir con otros datos no se calla: avisa que ya se había guardado", async () => {
+    const op = randomUUID();
+    await registrar(registro(), "lalo", op);
+    await expect(registrar(registro({ monto: 580 }), "lalo", op)).rejects.toThrow("NQ_YA_GUARDADO");
+    expect(await gastos()).toMatchObject([{ total_amount: 850 }]);
+  });
+
   test("el mismo identificador, en serie y a la vez, deja un solo registro", async () => {
     const op = randomUUID();
     const datos = registro();

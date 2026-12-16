@@ -95,3 +95,43 @@
     }
   }
 }
+
+@layer components {
+  .hoja {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 92dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 1.25rem 1.25rem 0 0;
+    background: var(--cal);
+    color: var(--hoja);
+    transition: translate 0.22s ease-out;
+    @starting-style {
+      translate: 0 3rem;
+    }
+  }
+  .hoja::backdrop {
+    background: rgb(6 20 15 / 0.55);
+  }
+  .hoja-completa {
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+  @media (width >= 48rem) {
+    .hoja {
+      inset: 0;
+      margin: auto;
+      width: 30rem;
+      height: fit-content;
+      max-height: 90dvh;
+      border-radius: 1.25rem;
+    }
+  }
+  html:has(.hoja[open]) {
+    overflow: hidden;
+  }
+}

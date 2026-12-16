@@ -37,6 +37,11 @@ async function pagoViejo(quien: "lalo" | "ale", fila: { concept: string; amount:
 }
 
 describe("quincena: lo que toca pagar", () => {
+  test("sin decir cuál, es la de hoy", async () => {
+    await b.hoy("2027-01-03");
+    expect(await b.rpc("lalo", "quincena", { p_fin: null })).toMatchObject({ fin: ENE, es_actual: true });
+  });
+
   test("Lalo: lo suyo y lo que adelanta; lo que paga Ale no", async () => {
     const q = await ver("lalo");
     expect(breve(q)).toEqual({

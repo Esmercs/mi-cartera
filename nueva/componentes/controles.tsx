@@ -52,3 +52,29 @@ export function Campo({
     </div>
   );
 }
+
+/** Una opción de un grupo en el que solo se elige una. */
+export function Opcion({ children, nota, ...resto }: ComponentProps<"input"> & { nota?: string }) {
+  const id = useId();
+  return (
+    <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-campo px-4 py-2.5 has-checked:border-2 has-checked:border-tinta has-checked:bg-hundido">
+      <input
+        type="radio"
+        aria-labelledby={`${id}-t`}
+        aria-describedby={nota ? `${id}-n` : undefined}
+        className="size-5 shrink-0 accent-tinta"
+        {...resto}
+      />
+      <span>
+        <span id={`${id}-t`} className="font-medium">
+          {children}
+        </span>
+        {nota && (
+          <span id={`${id}-n`} className="block text-suave">
+            {nota}
+          </span>
+        )}
+      </span>
+    </label>
+  );
+}

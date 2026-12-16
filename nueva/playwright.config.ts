@@ -6,8 +6,8 @@ const PUERTO = 3111;
 export default defineConfig({
   testDir: "pruebas/pantallas",
   workers: 1,
-  timeout: 45_000,
-  expect: { timeout: 10_000 },
+  timeout: 30_000,
+  expect: { timeout: 6_000 },
   reporter: "list",
   use: {
     ...devices["Pixel 7"],
@@ -15,6 +15,7 @@ export default defineConfig({
     viewport: { width: 390, height: 844 },
     baseURL: `http://localhost:${PUERTO}`,
     locale: "es-MX",
+    actionTimeout: 6_000,
     trace: "retain-on-failure",
   },
   webServer: {

@@ -1,5 +1,5 @@
 import type { Cuenta, Quincena } from "./datos/tipos";
-import { suma } from "./dinero";
+import { pesos, suma } from "./dinero";
 
 export interface ResumenNosotros {
   /** Positivo: me deben. Negativo: debo. */
@@ -21,4 +21,9 @@ export function resumenNosotros({ cuentas }: Pick<Quincena, "cuentas">): Resumen
     proximas: con("proxima"),
     saldadas: con("saldada"),
   };
+}
+
+export function fraseNeto(neto: number, pareja: string): string {
+  if (neto === 0) return "Están a mano";
+  return neto > 0 ? `${pareja} te debe ${pesos(neto)}` : `Le debes ${pesos(-neto)} a ${pareja}`;
 }

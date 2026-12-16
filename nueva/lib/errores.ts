@@ -6,6 +6,7 @@ const MENSAJES: Record<string, string> = {
   NQ_YA_PAGADO: "Eso ya estaba pagado. Actualicé la lista.",
   NQ_CAMBIO: "Las cuentas cambiaron mientras las veías. Revísalas y vuelve a intentar.",
   NQ_NO_TE_TOCA: "Solo quien recibe el dinero puede marcarlo.",
+  NQ_YA_GUARDADO: "Eso ya se había guardado antes de tu cambio. Revísalo en Movimientos.",
   NQ_TARJETA: "Esa tarjeta no sirve para este gasto. Elige otra.",
   NQ_MONTO: "Revisa el monto.",
   NQ_CONCEPTO: "Escribe en qué fue.",

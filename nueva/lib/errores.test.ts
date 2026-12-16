@@ -8,6 +8,7 @@ test.each<[unknown, string]>([
   [new Error("NQ_NO_TE_TOCA"), "Solo quien recibe el dinero puede marcarlo."],
   [new Error("NQ_DEPENDE:Pagaste BBVA"), "Primero deshaz este movimiento: Pagaste BBVA."],
   [new Error("NQ_DEPENDE:"), "Esto cambió después por otro lado y ya no se puede deshacer desde aquí."],
+  [new Error("NQ_YA_GUARDADO"), "Eso ya se había guardado antes de tu cambio. Revísalo en Movimientos."],
   [new Error("NQ_TARJETA"), "Esa tarjeta no sirve para este gasto. Elige otra."],
   [new Error("NQ_MONTO"), "Revisa el monto."],
   [new Error("NQ_NO_EXISTE"), "Eso ya no está. Actualicé la lista."],
