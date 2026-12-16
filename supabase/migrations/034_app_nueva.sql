@@ -184,17 +184,17 @@ $$;
 -- ═════════════════════════════════════════════════════════════════════════════
 -- 3. Reglas de acceso: cada quien lo suyo y lo de los dos, también el administrador
 -- ═════════════════════════════════════════════════════════════════════════════
--- "Lo mío" es owner_id = yo, o mi nombre en ownership (hubo tarjetas sin owner_id).
--- Al escribir, además, la fila tiene que quedar mía o de los dos.
+-- Manda ownership. En owner_id a veces no hay nadie, o está quien capturó algo de la otra persona.
+-- Al escribir, la fila tiene que quedar mía o de los dos.
 
 CREATE FUNCTION nq.lo_veo(dueno uuid, de_quien text) RETURNS boolean LANGUAGE sql STABLE AS $$
-  SELECT public.is_approved() AND (de_quien = 'shared' OR dueno = auth.uid() OR de_quien = nq.yo())
+  SELECT public.is_approved() AND de_quien IN ('shared', nq.yo())
 $$;
 
 CREATE FUNCTION nq.lo_puedo_guardar(dueno uuid, de_quien text) RETURNS boolean LANGUAGE sql STABLE AS $$
   SELECT public.is_approved()
      AND de_quien IN ('shared', nq.yo())
-     AND (dueno IS NULL OR dueno = auth.uid())
+     AND (dueno IS NULL OR dueno = auth.uid() OR de_quien = nq.yo())
 $$;
 
 DROP POLICY IF EXISTS projections_all ON projections;

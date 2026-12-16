@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { crearBase, ids, type Base } from "./arnes";
 
@@ -29,6 +30,52 @@ describe("privacidad", () => {
     // Y Ale sí lee lo suyo.
     expect(await b.como("ale", "select concept from period_payments")).toEqual([{ concept: "Regalo" }]);
     expect(await b.como("ale", "select id from cards where id = $1", [TARJETA_ALE])).toHaveLength(1);
+  });
+
+  // La app anterior deja poner algo a nombre de la otra persona, y guarda como dueño a quien lo capturó.
+  describe("algo de Lalo que capturó Ale", () => {
+    const CRUZADO = "f0000000-0000-4000-8000-0000000000c1";
+    const CREDITO = "d0000000-0000-4000-8000-0000000000c1";
+    let completa: Base;
+    beforeEach(async () => {
+      completa = await crearBase();
+      await completa.admin(
+        `insert into recurring_expenses (id, owner_id, ownership, concept, total_amount, interval_type, payment_day, next_payment_date, paid_by, created_at)
+         values ('${CRUZADO}', '${ids.ale}', 'lalo', 'Gimnasio', 400, 'mensual', 15, '2026-12-15', 'each', '2026-02-01')`,
+      );
+      await completa.admin(
+        `insert into credits (id, owner_id, ownership, paid_by, name, principal, annual_rate, term_months, monthly_payment, payment_day, started_at)
+         values ('${CREDITO}', '${ids.ale}', 'lalo', 'each', 'Moto', 5000, 0, 10, 500, 15, '2026-06-01')`,
+      );
+      return () => completa.cerrar();
+    });
+    const losFijos = async (quien: "lalo" | "ale") =>
+      (await completa.rpc<{ concepto: string }[]>(quien, "fijos")).map((f) => f.concepto);
+    const losCreditos = async (quien: "lalo" | "ale") =>
+      (await completa.rpc<{ creditos: { nombre: string }[] }>(quien, "tarjetas")).creditos.map((c) => c.nombre);
+
+    test("lo ve Lalo y no Ale, igual que en Inicio", async () => {
+      expect(await losFijos("lalo")).toContain("Gimnasio");
+      expect(await losFijos("ale")).not.toContain("Gimnasio");
+      expect(await losCreditos("lalo")).toContain("Moto");
+      expect(await losCreditos("ale")).not.toContain("Moto");
+    });
+
+    test("Lalo puede cambiarlo, quitarlo y deshacerlo", async () => {
+      const antes = await completa.foto();
+      const op = randomUUID();
+      await completa.rpc("lalo", "guardar_fijo", {
+        p_op: op,
+        p_datos: { id: CRUZADO, concepto: "Gimnasio", monto: 450, categoria: "otros", medio: { tipo: "efectivo", card_id: null }, de: "mio", paga: "cada_quien", intervalo: "mensual", dia_pago: 15, proxima_fecha: null, fecha_cargo: null },
+      });
+      expect(await completa.admin("select total_amount from recurring_expenses where id = $1", [CRUZADO])).toEqual([{ total_amount: 450 }]);
+      await completa.rpc("lalo", "deshacer", { p_op: op });
+      const quitar = randomUUID();
+      await completa.rpc("lalo", "quitar", { p_op: quitar, p_datos: { que: "fijo", id: CRUZADO } });
+      expect(await losFijos("lalo")).not.toContain("Gimnasio");
+      await completa.rpc("lalo", "deshacer", { p_op: quitar });
+      expect(await completa.foto()).toEqual(antes);
+    });
   });
 
   test("cambiarse el nombre no deja ver lo de la otra persona", async () => {

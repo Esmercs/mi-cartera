@@ -111,7 +111,7 @@ const SALDOS = `
     (select coalesce(sum(i.amount), 0) from card_expense_installments i join card_expenses e on e.id = i.expense_id
       where not i.is_paid and e.card_id = k.id)
     + (select coalesce(sum(d.amount * coalesce(d.total_installments - coalesce(d.paid_installments, 0), 1)), 0) from inter_person_debts d
-        where d.card_id = k.id and not d.is_paid and not exists (select 1 from card_expenses e where e.inter_person_debt_id = d.id)) as n
+        where d.card_id = k.id and d.creditor_id = p.id and not d.is_paid and not exists (select 1 from card_expenses e where e.inter_person_debt_id = d.id)) as n
     from cards k join profiles p on p.id = auth.uid()
    where k.owner_id = p.id or k.ownership in ('shared', lower(p.display_name)) order by k.id`;
 const CREDITOS = `
@@ -255,8 +255,8 @@ try {
     const otra = personas[1 - i];
     for (const t of ["cards", "credits", "recurring_expenses", "periods", "installment_plans"]) {
       const columnas = (await admin<{ c: string }>("select column_name as c from information_schema.columns where table_schema = 'public' and table_name = $1", [t])).map((x) => x.c);
-      const ajeno = columnas.includes("ownership") ? "owner_id = $1 and ownership <> 'shared'" : "owner_id = $1";
-      const n = await como(p.id, async (c) => Number((await c.query(`select count(*) as n from public."${t}" where ${ajeno}`, [otra.id])).rows[0].n));
+      const ajeno = columnas.includes("ownership") ? "ownership = $1" : "owner_id = $1";
+      const n = await como(p.id, async (c) => Number((await c.query(`select count(*) as n from public."${t}" where ${ajeno}`, [columnas.includes("ownership") ? otra.y : otra.id])).rows[0].n));
       if (n > 0) revisar(false, `Lo personal de la otra persona está cerrado en ${t}, ${quien(i)}`);
     }
   }
