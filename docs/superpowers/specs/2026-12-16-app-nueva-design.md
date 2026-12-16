@@ -21,11 +21,9 @@ Lo que encontré en el código y explica por qué cuesta:
 - **Guardar puede fallar sin avisar.** Los formularios de diversión, gasto fijo, deuda y
   proyección ignoran el error. La tabla de proyecciones no existe en la base
   real, así que ninguna se guarda.
-- **A Ale le faltan opciones.** Según las reglas de acceso del repositorio, solo el
-  administrador puede ver el perfil de la otra persona. A Ale no le aparece
-  "Compartido con…" al registrar una compra ni Lalo en la lista de "¿Quién te
-  debe?", y la base rechaza sus gastos fijos compartidos. Falta comprobarlo contra
-  la base real (sección 9, paso 0).
+- **A Ale le faltan opciones.** La base rechaza los gastos fijos compartidos que crea, y
+  solo el administrador puede cambiar el presupuesto de diversión. (Corregido tras el paso 0:
+  sí puede ver a Lalo para compartir compras y registrar deudas.)
 - **Una deuda se borra sola.** Si Lalo paga una luz bimestral compartida, la fecha avanza
   y la parte de Ale desaparece antes de que la pague.
 
