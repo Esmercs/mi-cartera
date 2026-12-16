@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { ChevronDown, ChevronRight, Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { removePeriodPayment } from '@/lib/utils/remove-period-payment'
 import { formatMXN } from '@/lib/utils/currency'
 
 interface PaidPayment {
@@ -29,17 +30,8 @@ export default function CollapsiblePaidGroup({
 
   async function handleDelete(p: PaidPayment) {
     if (!supabase) return
-    const { data } = await supabase.from('period_payments').delete().eq('id', p.id).select('id')
-    if (!data?.length) {
-      alert('No se pudo eliminar el pago (bloqueado por permisos).')
-      return
-    }
-    // Deshacer real: la cuota del ledger que este pago marcó vuelve a pendiente
-    if (p.installmentId) {
-      await supabase.from('card_expense_installments')
-        .update({ is_paid: false, paid_at: null })
-        .eq('id', p.installmentId)
-    }
+    const warning = await removePeriodPayment(supabase as any, p.id, p.installmentId)
+    if (warning) alert(warning)
     router.refresh()
   }
 

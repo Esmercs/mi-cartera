@@ -14,6 +14,7 @@ import CardExpensesGroup, { type ExpenseRow } from '@/components/tarjetas/card-e
 import { materializeCardCharges } from '@/lib/utils/materialize-charges'
 import { accrueCreditInterest } from '@/lib/utils/accrue-credit-interest'
 import { lastPaidInstallment } from '@/lib/utils/pay-installment'
+import { lastOwnPayment } from '@/lib/utils/undo-credit-payment'
 import PayInstallmentButton from '@/components/tarjetas/pay-installment-button'
 import UndoInstallmentButton from '@/components/tarjetas/undo-installment-button'
 import CreditsSection from '@/components/tarjetas/credits-section'
@@ -43,7 +44,7 @@ export default async function TarjetasPage() {
 
   const [
     { data: cards }, { data: expenses }, { data: cardDebts },
-    { data: credits }, { data: creditMovements },
+    { data: allCredits }, { data: creditMovements },
   ] = await Promise.all([
     supabase.from('cards').select('*')
       .in('ownership', [ownership, 'shared'])
@@ -63,13 +64,17 @@ export default async function TarjetasPage() {
     // Filtrar por ownership como la query de cards: credits_split es una VISTA y en
     // Postgres una vista no hereda el RLS de su tabla base — corre con los privilegios
     // de su dueño. Sin este filtro, el otro vería tus créditos personales.
+    // Incluye los liquidados: los recientes se muestran para poder deshacer el último abono.
     supabase.from('credits_split').select('*')
       .in('ownership', [ownership, 'shared'])
-      .eq('is_active', true)
       .order('name') as unknown as Promise<{ data: CreditSplit[] | null }>,
     supabase.from('credit_movements').select('*')
       .order('effective_date', { ascending: false }) as unknown as Promise<{ data: CreditMovement[] | null }>,
   ])
+
+  const credits = (allCredits ?? []).filter(c => c.is_active)
+  const settledCredits = (allCredits ?? []).filter(c =>
+    !c.is_active && (lastOwnPayment(creditMovements ?? [], c.id, userId)?.created_at ?? '') >= settledSince)
 
   const todayStr = format(new Date(), 'yyyy-MM-dd')
   // Quincena en curso: lo que se paga con el pago actual (día 15 o fin de mes)
@@ -198,10 +203,10 @@ export default async function TarjetasPage() {
   // completo con el banco: esta cifra es "mi deuda", y en un crédito compartido la
   // parte del otro no es deuda mía. El completo se muestra aparte como contexto.
   const creditsBalance = Math.round(
-    (credits ?? []).reduce((s, c) => s + Number(isLalo ? c.lalo_balance : c.ale_balance), 0) * 100
+    credits.reduce((s, c) => s + Number(isLalo ? c.lalo_balance : c.ale_balance), 0) * 100
   ) / 100
   const creditsFullBalance = Math.round(
-    (credits ?? []).reduce((s, c) => s + Number(c.balance), 0) * 100
+    credits.reduce((s, c) => s + Number(c.balance), 0) * 100
   ) / 100
   const totalOwed = Math.round((totalDebt + creditsBalance) * 100) / 100
 
@@ -338,9 +343,11 @@ export default async function TarjetasPage() {
 
       {/* ── Créditos y préstamos ── */}
       <CreditsSection
-        credits={credits ?? []}
+        credits={credits}
+        settledCredits={settledCredits}
         movements={creditMovements ?? []}
         isLalo={isLalo}
+        userId={userId}
         otherName={partnerName}
         periodId={(currentPeriod as any)?.id ?? ''}
       />

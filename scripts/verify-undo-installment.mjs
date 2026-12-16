@@ -1,7 +1,7 @@
 // Verificación de lastPaidInstallment/undoInstallment (lib/utils/pay-installment.ts) —
 // sin red: el cliente real de Supabase habla con una base simulada en memoria.
 // Correr: node --experimental-strip-types scripts/verify-undo-installment.mjs
-import { createClient } from '@supabase/supabase-js'
+import { fakeDb } from './fake-supabase.mjs'
 import { payInstallment, lastPaidInstallment, undoInstallment } from '../lib/utils/pay-installment.ts'
 
 let fails = 0
@@ -10,36 +10,6 @@ function check(label, actual, expected) {
   const ok = a === e
   console.log(`${ok ? '  ok  ' : ' FAIL '} ${label}${ok ? '' : `\n         salió    ${a}\n         esperado ${e}`}`)
   if (!ok) fails++
-}
-
-// PostgREST mínimo: filtros eq, PATCH, DELETE, POST y GET sobre arreglos en memoria.
-// `locked` imita a RLS: la escritura no falla, simplemente toca 0 filas.
-function fakeDb(tables, { locked = [], broken = [] } = {}) {
-  const supabase = createClient('http://localhost:1', 'anon', {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: {
-      fetch: async (input, init = {}) => {
-        const url = new URL(String(input))
-        const table = url.pathname.split('/').pop()
-        const method = init.method ?? 'GET'
-        const reply = (status, body) =>
-          new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-        if (method !== 'GET' && broken.includes(table)) return reply(500, { message: 'boom' })
-        if (method === 'POST') {
-          tables[table].push({ id: `new-${tables[table].length}`, ...JSON.parse(init.body) })
-          return reply(201, [])
-        }
-        const filters = [...url.searchParams].filter(([, v]) => v.startsWith('eq.'))
-        let hit = tables[table].filter(r => filters.every(([k, v]) => String(r[k]) === v.slice(3)))
-        if (method !== 'GET' && locked.includes(table)) hit = []
-        if (method === 'PATCH') hit.forEach(r => Object.assign(r, JSON.parse(init.body)))
-        if (method === 'DELETE') tables[table] = tables[table].filter(r => !hit.includes(r))
-        const single = new Headers(init.headers).get('Accept')?.includes('vnd.pgrst.object')
-        return reply(200, single ? hit[0] : hit)
-      },
-    },
-  })
-  return { supabase, tables }
 }
 
 const inst = (id, number, paid_at, extra = {}) => ({
