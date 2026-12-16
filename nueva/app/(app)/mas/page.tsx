@@ -1,28 +1,43 @@
-import { ChevronRight, ExternalLink } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { guardarIngresoAccion } from "@/app/acciones";
 import { salir } from "@/app/(auth)/acciones";
 import { CambiarMonto } from "@/componentes/cambiar-monto";
 import { Boton } from "@/componentes/controles";
-import { APP_ANTERIOR } from "@/lib/app-anterior";
 import { leerQuincena } from "@/lib/datos/leer";
 import { pesos } from "@/lib/dinero";
 
 export const metadata: Metadata = { title: "Más" };
 
-const ANTERIORES = [
-  ["Gastos fijos", "gastos-fijos"],
-  ["Proyectos", "proyectos"],
-  ["Análisis", "analisis"],
+const PANTALLAS = [
+  ["Gastos fijos", "/fijos", "La renta, la luz y todo lo que se repite"],
+  ["Proyectos", "/proyectos", "Para lo que están juntando"],
+  ["Análisis", "/analisis", "En qué se va tu dinero"],
+  ["Movimientos", "/movimientos", "Lo que hiciste aquí, para corregirlo o deshacerlo"],
 ];
-const RENGLON = "flex min-h-14 items-center justify-between gap-3 text-lg";
 
 export default async function Mas() {
   const q = await leerQuincena(undefined);
   return (
     <>
       <h1 className="text-titulo leading-tight font-semibold">Más</h1>
+
+      <ul className="mt-8 divide-y divide-linea border-y border-linea">
+        {PANTALLAS.map(([nombre, ruta, que]) => (
+          <li key={ruta}>
+            <Link href={ruta} aria-describedby={`que-${ruta}`} aria-label={nombre} className="flex min-h-18 items-center gap-3 py-3">
+              <span className="flex-1">
+                <span className="block text-lg font-medium">{nombre}</span>
+                <span id={`que-${ruta}`} className="block text-suave">
+                  {que}
+                </span>
+              </span>
+              <ChevronRight aria-hidden className="size-5 shrink-0 text-suave" />
+            </Link>
+          </li>
+        ))}
+      </ul>
 
       <section aria-labelledby="ingreso" className="mt-8">
         <h2 id="ingreso" className="text-xl font-semibold">
@@ -41,25 +56,6 @@ export default async function Mas() {
           />
         </div>
       </section>
-
-      <ul className="mt-8 divide-y divide-linea border-y border-linea">
-        <li>
-          <Link href="/movimientos" className={RENGLON}>
-            Movimientos
-            <ChevronRight aria-hidden className="size-5 text-suave" />
-          </Link>
-        </li>
-        {ANTERIORES.map(([nombre, ruta]) => (
-          <li key={ruta}>
-            <a href={`${APP_ANTERIOR}/${ruta}`} target="_blank" rel="noreferrer" className={RENGLON}>
-              <span>
-                {nombre} <span className="text-base text-suave">(app anterior)</span>
-              </span>
-              <ExternalLink aria-hidden className="size-5 text-suave" />
-            </a>
-          </li>
-        ))}
-      </ul>
 
       <form action={salir} className="mt-8 flex items-center justify-between gap-3">
         <p className="text-suave">Entraste como {q.yo === "lalo" ? "Lalo" : "Ale"}</p>

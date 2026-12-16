@@ -1,14 +1,14 @@
 import { salir } from "@/app/(auth)/acciones";
 import { Boton } from "@/componentes/controles";
 import { Marco } from "@/componentes/marco";
-import { llamar } from "@/lib/datos/llamar";
+import { leerOpciones } from "@/lib/datos/leer";
 import type { Opciones } from "@/lib/datos/tipos";
 import { mensajeDeError } from "@/lib/errores";
 
 export default async function Layout({ children }: LayoutProps<"/">) {
   let opciones: Opciones;
   try {
-    opciones = await llamar<Opciones>("opciones_registro");
+    opciones = await leerOpciones();
   } catch (e) {
     if (!(e instanceof Error) || e.message !== "NQ_SIN_ACCESO") throw e;
     return (

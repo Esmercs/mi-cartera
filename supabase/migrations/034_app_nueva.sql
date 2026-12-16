@@ -572,6 +572,8 @@ DECLARE
   proxima   date := nq.leer_fecha(p_datos ->> 'proxima_fecha');
   dia_pago  int := (p_datos ->> 'dia_pago')::int;
 BEGIN
+  -- Uno de antes puede tener tarjeta sin que ella lo cobre sola: se sigue pagando por su día.
+  IF cargo IS NULL AND tarjeta = r.card_id AND r.next_charge_date IS NULL THEN credito := FALSE; END IF;
   IF de IS NULL OR de <> ALL (ARRAY['mio', 'dos']) OR intervalo IS NULL
      OR (intervalo <> ALL (ARRAY['quincenal', 'mensual', 'bimestral', 'trimestral', 'anual'])
          AND intervalo IS DISTINCT FROM r.interval_type) THEN
@@ -614,7 +616,7 @@ BEGIN
     'concept', nq.leer_concepto(p_datos ->> 'concepto'), 'total_amount', nq.leer_monto(p_datos ->> 'monto'),
     'interval_type', intervalo, 'payment_day', dia_pago,
     'next_payment_date', CASE WHEN NOT nq.mensual(intervalo) THEN proxima
-                              WHEN intervalo = r.interval_type THEN r.next_payment_date END,
+                              WHEN nq.mensual(r.interval_type) THEN r.next_payment_date END,
     -- Solo el crédito tiene un saldo que mover al pagarlo.
     'card_id', CASE WHEN credito OR tarjeta = r.card_id THEN tarjeta END, 'next_charge_date', cargo,
     'paid_by', CASE paga WHEN 'yo' THEN nq.yo() WHEN 'otro' THEN nq.otro() ELSE 'each' END,

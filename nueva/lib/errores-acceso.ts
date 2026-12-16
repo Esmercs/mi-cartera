@@ -1,4 +1,3 @@
-// Copiado de lib/utils/login-error.ts, en la app anterior.
 // Solo se culpa a la contraseña cuando Supabase lo confirma con su código.
 // Todo lo demás cae en "no disponible": auth-js no reconoce todos los errores
 // de infraestructura (un 526 llega sin status ni código), así que listarlos no basta.

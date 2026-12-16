@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import type { Registro } from "./datos/tipos";
-import { opciones } from "./ejemplos";
-import { borradorDe, borradorNuevo, categoriaSugerida, frase, normalizar, validar, type Borrador } from "./registro";
+import type { Fijo, Registro } from "./datos/tipos";
+import { fijo, opciones } from "./ejemplos";
+import { borradorDe, borradorDeFijo, borradorNuevo, categoriaSugerida, frase, normalizar, validar, type Borrador } from "./registro";
 
 const HOY = "2026-12-16";
 const BBVA = { tipo: "credito", card_id: "bbva" } as const;
@@ -164,4 +164,25 @@ describe("categoría sugerida", () => {
     ["Cosa rara", "otros"],
     ["", "otros"],
   ])("«%s», por palabras", (c, cat) => expect(categoriaSugerida(c, [])).toBe(cat));
+});
+
+describe("cambiar un gasto fijo", () => {
+  const de = (f: Partial<Fijo>) => borradorDeFijo(fijo({ concepto: "Luz", ...f }), HOY);
+  test("trae todo lo que ya tenía", () => {
+    expect(de({ monto: 500, de: "dos", paga: "otro", intervalo: "bimestral", proxima_fecha: "2026-12-20" })).toMatchObject({
+      monto: "500", concepto: "Luz", como: "se_repite", de: "dos", paga: "otro", intervalo: "bimestral", proximaFecha: "2026-12-20",
+    });
+    expect(de({ dia_pago: 30 })).toMatchObject({ intervalo: "mensual", diaPago: 30 });
+  });
+  test("acepta una fecha que ya pasó solo si es la que tenía", () => {
+    const f = fijo({ intervalo: "c/21 dias", proxima_fecha: "2026-12-02" });
+    expect(validar(borradorDeFijo(f, HOY), HOY, f)).toMatchObject({ registro: { intervalo: "c/21 dias", proxima_fecha: "2026-12-02" } });
+    expect(validar({ ...borradorDeFijo(f, HOY), proximaFecha: "2026-12-01" }, HOY, f)).toMatchObject({ campo: "proximaFecha" });
+  });
+  test("con una tarjeta que no tenía fecha de cobro, la fecha no es obligatoria", () => {
+    const f = fijo({ medio: { tipo: "credito", card_id: "bbva" }, tarjeta: "BBVA", dia_pago: 30 });
+    const r = validar(borradorDeFijo(f, HOY), HOY, f);
+    expect(r).toMatchObject({ registro: { dia_pago: 30, medio: { card_id: "bbva" } } });
+    expect(validar({ ...borradorDeFijo(f, HOY), medio: { tipo: "credito", card_id: "otra" } }, HOY, f)).toMatchObject({ campo: "fechaCargo" });
+  });
 });

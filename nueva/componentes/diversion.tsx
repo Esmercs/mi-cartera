@@ -28,7 +28,7 @@ export function Diversion({ q }: { q: Quincena }) {
                     {g.quien}, {dia(g.fecha)}
                   </p>
                 </div>
-                <span>{pesos(g.monto)}</span>
+                <span className="whitespace-nowrap">{pesos(g.monto)}</span>
               </li>
             ))}
           </ul>

@@ -27,6 +27,22 @@ test.describe("con el escenario de cuentas", () => {
     await expect(page.getByRole("link", { name: "Ale te debe $1,320" })).toHaveAttribute("href", "/nosotros");
   });
 
+  test("desde un pago se llega a donde se puede ver o cambiar", async ({ page, hacer }) => {
+    await hacer.registrar(compra({ concepto: "Libro", monto: 300 }));
+    await page.goto("/");
+    await page.getByRole("button", { name: "BBVA", exact: true }).click();
+    await page.getByRole("link", { name: "Ver todo lo de BBVA" }).click();
+    await expect(page).toHaveURL(`/tarjetas/${ids.bbva}`);
+    // Ya ahí, el enlace sobra.
+    await page.getByRole("button", { name: "BBVA", exact: true }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ver todo lo de BBVA" })).toHaveCount(0);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Renta", exact: true }).click();
+    await page.getByRole("link", { name: "Ver en Gastos fijos" }).click();
+    await expect(page).toHaveURL("/fijos");
+  });
+
   test("un toque paga y Deshacer lo regresa", async ({ page, b }) => {
     await page.goto("/");
     await pagar(page, "Renta").click();
@@ -120,7 +136,7 @@ test.describe("con el escenario de cuentas", () => {
     }
   });
 
-  test("lo registrado en la app vieja sale sin deshacer", async ({ page, b }) => {
+  test("lo registrado antes sale sin deshacer", async ({ page, b }) => {
     await b.como(
       "lalo",
       `insert into period_payments (period_id, concept, amount, paid_at)
@@ -130,7 +146,7 @@ test.describe("con el escenario de cuentas", () => {
     await page.goto("/");
     await page.getByText("Pagado", { exact: true }).click();
     const tortas = page.getByRole("listitem").filter({ hasText: "Tortas" });
-    await expect(tortas).toContainText("Se registró en la app anterior");
+    await expect(tortas).toContainText("Es de antes y no se puede deshacer");
     await expect(tortas.getByRole("button")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Deshacer Súper" })).toBeVisible();
   });

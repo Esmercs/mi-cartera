@@ -232,7 +232,15 @@ export interface Credito {
 }
 
 export interface CreditoCompleto extends Credito {
-  movimientos: { id: string; tipo: "inicial" | "interes" | "abono" | "ajuste"; monto: number; fecha: string; mio: boolean }[];
+  movimientos: {
+    id: string;
+    tipo: "inicial" | "interes" | "abono" | "ajuste";
+    monto: number;
+    /** Si baja lo que se debe. */
+    baja: boolean;
+    fecha: string;
+    mio: boolean;
+  }[];
 }
 
 export interface Fijo {

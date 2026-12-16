@@ -150,7 +150,7 @@ BEGIN
   IF c IS NULL THEN RAISE EXCEPTION 'NQ_NO_EXISTE'; END IF;
   RETURN c || jsonb_build_object('movimientos', (
     SELECT COALESCE(jsonb_agg(jsonb_build_object(
-             'id', m.id, 'monto', m.amount, 'fecha', m.effective_date, 'mio', m.created_by = auth.uid(),
+             'id', m.id, 'monto', m.amount, 'fecha', m.effective_date, 'mio', m.created_by = auth.uid(), 'baja', m.kind = 'payment',
              'tipo', CASE WHEN m.notes = 'Ajuste' THEN 'ajuste' WHEN m.kind = 'disbursement' THEN 'inicial'
                           WHEN m.kind = 'interest' THEN 'interes' ELSE 'abono' END)
              ORDER BY m.effective_date DESC, m.created_at DESC), '[]')
@@ -403,7 +403,10 @@ BEGIN
       'id', r.id, 'concepto', r.concept, 'monto', r.total_amount,
       'mi_parte', CASE WHEN r.ownership = 'shared' THEN nq.parte(r.total_amount, nq.yo()) ELSE r.total_amount END,
       'categoria', nq.leer_categoria(r.category), 'de', CASE r.ownership WHEN 'shared' THEN 'dos' ELSE 'mio' END,
-      'paga', nq.quien_paga(r.ownership, r.paid_by), 'intervalo', r.interval_type, 'dia_pago', COALESCE(r.payment_day, 0),
+      'paga', nq.quien_paga(r.ownership, r.paid_by), 'dia_pago', COALESCE(r.payment_day, 0),
+      -- Entre estos dos manda el día, no el nombre: sin día, cae en las dos quincenas.
+      'intervalo', CASE WHEN NOT nq.mensual(r.interval_type) THEN r.interval_type
+                        WHEN COALESCE(r.payment_day, 0) = 0 THEN 'quincenal' ELSE 'mensual' END,
       'proxima_fecha', CASE WHEN NOT nq.mensual(r.interval_type) THEN r.next_payment_date END,
       'medio', jsonb_build_object('card_id', c.id, 'tipo',
         CASE WHEN c.id IS NULL THEN 'efectivo' WHEN c.card_type = 'credit' THEN 'credito' ELSE 'debito' END),
@@ -431,8 +434,9 @@ BEGIN
   fila := nq.fila_fijo(p_datos, r);
 
   IF nq.mensual(r.interval_type) AND r.ownership = 'shared' AND r.paid_by = nq.yo()
-     AND NOT to_jsonb(r) @> jsonb_build_object('total_amount', fila -> 'total_amount', 'interval_type', fila -> 'interval_type',
-           'payment_day', fila -> 'payment_day', 'ownership', fila -> 'ownership', 'paid_by', fila -> 'paid_by') THEN
+     AND NOT (nq.mensual(fila ->> 'interval_type')
+              AND to_jsonb(r) @> jsonb_build_object('total_amount', fila -> 'total_amount', 'payment_day', fila -> 'payment_day',
+                    'ownership', fila -> 'ownership', 'paid_by', fila -> 'paid_by')) THEN
     efectos := efectos || nq.asentar('fijo', r.id, r.concept, r.total_amount, nq.asentar_hasta('fijo', r.id));
   END IF;
 

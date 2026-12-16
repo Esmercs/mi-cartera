@@ -1,8 +1,9 @@
 // Todo lo que decide el botón +: qué se puede combinar, qué falta, qué va a pasar y la categoría.
 // Las mismas reglas están en registrar(), en la base; aquí evitan ofrecer lo que no se puede.
-import type { Categoria, Intervalo, Opciones, Registro } from "./datos/tipos";
+import type { Categoria, Fijo, Intervalo, Opciones, Registro } from "./datos/tipos";
 import { centavos, leerMonto, pesos } from "./dinero";
 import { dia, finDeQuincena, inicioDeQuincena, moverQuincena, sumarMeses } from "./fechas";
+import { CADA } from "./fijos";
 
 /** Lo que se va escribiendo. Los campos de texto van tal como están en pantalla. */
 export interface Borrador {
@@ -59,6 +60,18 @@ export const borradorDe = (r: Registro, hoy: string): Borrador => ({
   ...(r.paga && { paga: r.paga }),
 });
 
+export const borradorDeFijo = ({ dia_pago, proxima_fecha, fecha_cargo, ...f }: Fijo, hoy: string): Borrador =>
+  borradorDe(
+    {
+      ...f,
+      como: "se_repite",
+      dia_pago: dia_pago || undefined,
+      proxima_fecha: proxima_fecha ?? undefined,
+      fecha_cargo: fecha_cargo ?? undefined,
+    },
+    hoy,
+  );
+
 export function comosPosibles({ medio, de }: Pick<Borrador, "medio" | "de">): Registro["como"][] {
   if (de === "diversion") return ["una_vez"];
   return [
@@ -84,10 +97,14 @@ export const fechaPagoInicial = ({ como, fecha }: Pick<Borrador, "como" | "fecha
 
 export type Validacion = { registro: Registro } | { campo: keyof Borrador; mensaje: string };
 
-export function validar(b: Borrador, hoy: string): Validacion {
+/** `previo` es el gasto fijo que se está cambiando: lo que ya tenía se acepta aunque hoy no se pueda elegir. */
+export function validar(b: Borrador, hoy: string, previo?: Fijo): Validacion {
   const falta = (campo: keyof Borrador, mensaje: string) => ({ campo, mensaje });
   const revisarFecha = (campo: keyof Borrador, fecha: string, desde: string, vacia = "Elige la fecha.") =>
-    !fecha ? falta(campo, vacia) : fecha < desde ? falta(campo, "Esa fecha ya pasó. Elige otra.") : null;
+    !fecha
+      ? falta(campo, vacia)
+      : fecha < desde && fecha !== previo?.proxima_fecha && fecha !== previo?.fecha_cargo
+        ? falta(campo, "Esa fecha ya pasó. Elige otra.") : null;
 
   const monto = leerMonto(b.monto);
   if (monto === null) {
@@ -117,7 +134,8 @@ export function validar(b: Borrador, hoy: string): Validacion {
   if (b.como === "se_repite") {
     r.intervalo = b.intervalo;
     if (b.de === "dos") r.paga = b.paga;
-    if (credito) {
+    const sinFechaDeCobro = previo && !previo.fecha_cargo && !b.fechaCargo && previo.medio.card_id === r.medio.card_id;
+    if (credito && !sinFechaDeCobro) {
       const mal = revisarFecha("fechaCargo", b.fechaCargo, hoy, "Elige qué día la cobra la tarjeta.");
       return mal ?? { registro: { ...r, fecha_cargo: b.fechaCargo } };
     }
@@ -140,14 +158,6 @@ export function validar(b: Borrador, hoy: string): Validacion {
   return { registro: r };
 }
 
-const CADA: Record<Intervalo, string> = {
-  quincenal: "cada quincena",
-  mensual: "cada mes",
-  bimestral: "cada dos meses",
-  trimestral: "cada tres meses",
-  anual: "cada año",
-};
-
 /** Dice qué va a pasar al guardar. */
 export function frase(r: Registro, o: Opciones): string {
   const otro = o.pareja.nombre;
@@ -169,8 +179,8 @@ export function frase(r: Registro, o: Opciones): string {
   if (r.como === "se_repite") {
     const cada = CADA[r.intervalo!];
     const cuando =
-      r.medio.tipo === "credito"
-        ? `${tarjeta} lo cobra ${cada}, desde el ${dia(r.fecha_cargo!)}.`
+      r.fecha_cargo
+        ? `${tarjeta} lo cobra ${cada}, desde el ${dia(r.fecha_cargo)}.`
         : r.intervalo === "quincenal"
           ? `Se repite ${cada}.`
           : r.intervalo === "mensual"

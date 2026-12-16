@@ -2,15 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from "react";
-import type { Opciones, Registro } from "@/lib/datos/tipos";
+import type { Fijo, Opciones, Registro } from "@/lib/datos/tipos";
 import { ProveedorDeAvisos } from "./aviso";
 import { Menu } from "./menu";
 import { HojaRegistro } from "./registrar/hoja";
 
-type Pedido = { inicial?: Registro; corrige?: string };
+type Pedido = { inicial?: Registro; corrige?: string; fijo?: Fijo; seRepite?: boolean };
 const Contexto = createContext<(p: Pedido) => void>(() => {});
-/** Abre la hoja del botón +, vacía o con un registro para corregirlo. */
+/** Abre la hoja del botón +: vacía, o con un registro o un gasto fijo para cambiarlo. */
 export const useRegistrar = () => use(Contexto);
+
+const ContextoOpciones = createContext<Opciones | null>(null);
+/** Hoy, mis tarjetas y con quién comparto. */
+export const useOpciones = () => use(ContextoOpciones)!;
 
 /** Lo que rodea a todas las pantallas. */
 export function Marco({ opciones, children }: { opciones: Opciones; children: ReactNode }) {
@@ -27,6 +31,7 @@ export function Marco({ opciones, children }: { opciones: Opciones; children: Re
 
   return (
     <ProveedorDeAvisos>
+      <ContextoOpciones value={opciones}>
       <Contexto value={registrar}>
         <Menu onRegistrar={() => registrar({})} />
         <div className="md:pl-60">
@@ -36,6 +41,7 @@ export function Marco({ opciones, children }: { opciones: Opciones; children: Re
         </div>
         {pedido && <HojaRegistro {...pedido} opciones={opciones} onCerrar={() => setPedido(null)} />}
       </Contexto>
+      </ContextoOpciones>
     </ProveedorDeAvisos>
   );
 }

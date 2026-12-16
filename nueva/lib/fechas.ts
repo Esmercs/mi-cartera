@@ -52,6 +52,12 @@ export function dia(fecha: string): string {
   return `${d} de ${MESES[m - 1]}`;
 }
 
+/** "noviembre de 2027" */
+export function mesYAnio(fecha: string): string {
+  const [a, m] = partes(fecha);
+  return `${MESES[m - 1]} de ${a}`;
+}
+
 /** "15 – 30 de diciembre" */
 export function etiquetaQuincena(fin: string): string {
   const inicio = inicioDeQuincena(fin);

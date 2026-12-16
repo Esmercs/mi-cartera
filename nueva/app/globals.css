@@ -49,7 +49,6 @@
   --font-sans: var(--fuente), system-ui, sans-serif;
 
   --text-*: initial;
-  --text-nota: 0.6875rem; /* solo en el menú */
   --text-menu: 0.8125rem; /* solo en el menú */
   --text-base: 1rem;
   --text-base--line-height: 1.5rem;

@@ -25,7 +25,7 @@ function Pregunta({ p, onListo }: { p: Pendiente; onListo: () => void }) {
     <li className="py-4">
       <p className="flex justify-between gap-3 text-lg font-medium">
         <span>{p.concepto}</span>
-        <span>{pesos(p.monto)}</span>
+        <span className="whitespace-nowrap">{pesos(p.monto)}</span>
       </p>
       <p className="text-suave">
         {p.tarjeta ? `${p.tarjeta}, vencía` : "Vencía"} el {dia(p.vence)}
@@ -53,7 +53,7 @@ function Pregunta({ p, onListo }: { p: Pendiente; onListo: () => void }) {
   );
 }
 
-/** La primera vez en este teléfono pregunta por lo que la app vieja dejó sin pagar. */
+/** La primera vez en este teléfono pregunta por lo que quedó sin marcar de antes. */
 export function RevisarVencidos({ yo, vencidos }: { yo: string; vencidos: Pendiente[] }) {
   const clave = `nq-vencidos-${yo}`;
   // En el servidor no se sabe; ahí se da por respondido y no se pinta nada.
@@ -71,7 +71,7 @@ export function RevisarVencidos({ yo, vencidos }: { yo: string; vencidos: Pendie
   return (
     <Hoja titulo="¿Esto ya lo habías pagado?" onCerrar={() => setCerrada(true)}>
       <p className="text-suave">
-        Quedó sin marcar en la app anterior. Lo que ya habías pagado se cierra sin descontarlo de esta quincena.
+        Estos pagos quedaron sin marcar. Los que ya habías hecho se cierran sin descontarlos de esta quincena.
       </p>
       <ul className="mt-2 divide-y divide-linea">
         {quedan.map((p) => (

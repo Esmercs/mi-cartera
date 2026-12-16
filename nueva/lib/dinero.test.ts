@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { centavos, leerMonto, pesos, suma } from "./dinero";
+import { centavos, leerMonto, leerSaldo, pesos, suma } from "./dinero";
 
 test.each([
   ["850", 850],
@@ -36,3 +36,7 @@ test("sumar sin arrastrar decimales", () => {
   expect(centavos(1.005)).toBe(1.01);
   expect(centavos(-1.005)).toBe(-1.01);
 });
+
+test.each([["0", 0], ["$0.00", 0], ["1,250.5", 1250.5], ["", null], ["-5", null], ["x", null]])("un saldo puede ser cero: %s", (t, n) =>
+  expect(leerSaldo(t)).toBe(n),
+);

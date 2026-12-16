@@ -23,7 +23,7 @@ export function FilaMovimiento({ m }: { m: Movimiento }) {
     <li className="py-3">
       <p className={`flex justify-between gap-3 text-lg ${m.deshecho ? "text-suave" : ""}`}>
         <span className={m.deshecho ? "line-through" : "font-medium"}>{m.resumen}</span>
-        <span className={m.deshecho ? "line-through" : ""}>{pesos(m.monto)}</span>
+        {m.monto > 0 && <span className={m.deshecho ? "line-through" : ""}>{pesos(m.monto)}</span>}
       </p>
       <p className="text-suave">
         {dia(m.fecha)}

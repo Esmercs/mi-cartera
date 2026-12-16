@@ -86,22 +86,38 @@ test("cambiar el ingreso actualiza lo libre", async ({ page }) => {
   await page.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByText("$40,000 por quincena")).toBeVisible();
   await page.getByRole("link", { name: "Inicio" }).click();
-  // Con 80,000 y 24,000 le toca 77%, sin decimales como en la app anterior: 40,000 − 4,620 − 700 − 385 − 328.27
+  // Con 80,000 y 24,000 le toca 77%, sin decimales: 40,000 − 4,620 − 700 − 385 − 328.27
   await expect(page.getByText("$33,966.73", { exact: true })).toBeVisible();
 });
 
-test("Más enlaza a la app anterior, deja salir y dice quién entró", async ({ page }) => {
-  await page.goto("/mas");
-  await expect(page.getByText("Entraste como Lalo")).toBeVisible();
+test("Más lleva a todo lo demás sin salir de la app, deja salir y dice quién entró", async ({ page }) => {
   for (const [nombre, ruta] of [
-    ["Gastos fijos", "gastos-fijos"],
-    ["Proyectos", "proyectos"],
-    ["Análisis", "analisis"],
+    ["Gastos fijos", "/fijos"],
+    ["Proyectos", "/proyectos"],
+    ["Análisis", "/analisis"],
+    ["Movimientos", "/movimientos"],
   ]) {
-    const enlace = page.getByRole("link", { name: `${nombre} (app anterior)` });
-    await expect(enlace).toHaveAttribute("href", new RegExp(`/${ruta}$`));
-    await expect(enlace).toHaveAttribute("target", "_blank");
+    await page.goto("/mas");
+    await page.getByRole("link", { name: nombre }).click();
+    await expect(page).toHaveURL(ruta);
+    await expect(page.getByRole("heading", { level: 1, name: nombre })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Más", exact: true })).toHaveAttribute("aria-current", "page");
   }
+  await page.goto("/mas");
+  expect(await page.getByRole("link").evaluateAll((a) => a.filter((x) => (x as HTMLAnchorElement).origin !== location.origin).length)).toBe(0);
+  await expect(page.getByText("Entraste como Lalo")).toBeVisible();
   await page.getByRole("button", { name: "Salir" }).click();
   await expect(page).toHaveURL("/entrar");
+});
+
+test("un cambio sin cantidad no dice $0", async ({ page }) => {
+  await page.goto("/tarjetas");
+  await page.getByRole("button", { name: "Agregar tarjeta" }).click();
+  await page.getByLabel("Nombre").fill("Rappi");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(aviso(page)).toContainText("Agregaste Rappi");
+  await page.goto("/movimientos");
+  await expect(movimiento(page, "Agregaste Rappi")).not.toContainText("$0");
+  await page.getByRole("button", { name: "Deshacer Agregaste Rappi" }).click();
+  await expect(movimiento(page, "Agregaste Rappi")).toContainText("Deshecho");
 });

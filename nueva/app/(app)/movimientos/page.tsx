@@ -16,7 +16,7 @@ export default async function Movimientos({ searchParams }: PageProps<"/movimien
   return (
     <>
       <h1 className="text-titulo leading-tight font-semibold">Movimientos</h1>
-      <p className="mt-1 text-suave">Lo que registraste, pagaste o confirmaste aquí.</p>
+      <p className="mt-1 text-suave">Lo que registraste, pagaste, confirmaste o cambiaste.</p>
       {lista.length ? (
         <ul className="mt-4 divide-y divide-linea">
           {lista.map((m) => (

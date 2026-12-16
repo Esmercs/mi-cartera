@@ -1,5 +1,7 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+import Link from "next/link";
 import { useState } from "react";
 import { cerrarVencidoAccion, pagarAccion } from "@/app/acciones";
 import type { Pendiente } from "@/lib/datos/tipos";
@@ -36,6 +38,25 @@ function Parte({ p, pareja }: { p: Pendiente; pareja: string }) {
   );
 }
 
+/** Para ver o cambiar de dónde sale, si no es la pantalla en la que ya está. */
+function VerMas({ fila }: { fila: Fila }) {
+  const aqui = usePathname();
+  const [p] = fila.pendientes;
+  const [href, texto] = fila.tarjeta
+    ? [`/tarjetas/${p.card_id}`, `Ver todo lo de ${fila.titulo}`]
+    : p.tipo === "credito"
+      ? [`/tarjetas/credito/${p.id}`, "Ver el crédito"]
+      : p.tipo === "fijo"
+        ? ["/fijos", "Ver en Gastos fijos"]
+        : ["", ""];
+  if (!href || href === aqui) return null;
+  return (
+    <Link href={href} className="mt-3 flex min-h-12 items-center justify-center font-medium text-acento underline underline-offset-4">
+      {texto}
+    </Link>
+  );
+}
+
 function YaPagado({ p, onListo }: { p: Pendiente; onListo: () => void }) {
   const avisar = useAviso();
   const { correr, error, ocupado } = useAccion(cerrarVencidoAccion);
@@ -69,7 +90,7 @@ function UnaDeLaTarjeta({ p, periodo, pareja, onListo }: { p: Pendiente; periodo
       <div className="ml-1 flex-1 py-3">
         <p className="flex justify-between gap-3 font-medium">
           <span>{p.concepto}</span>
-          <span>{pesos(p.monto)}</span>
+          <span className="whitespace-nowrap">{pesos(p.monto)}</span>
         </p>
         <Parte p={p} pareja={pareja} />
       </div>
@@ -179,6 +200,7 @@ export function DetallePago({
           <YaPagado p={unico} onListo={onCerrar} />
         </div>
       )}
+      <VerMas fila={fila} />
     </Hoja>
   );
 }

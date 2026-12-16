@@ -19,6 +19,9 @@ export function leerMonto(texto: string): number | null {
   return n > 0 && n <= MAXIMO ? n : null;
 }
 
+/** Como leerMonto, para lo que sí puede ser cero. */
+export const leerSaldo = (texto: string) => (/^\s*\$?\s*0+(\.0*)?\s*$/.test(texto) ? 0 : leerMonto(texto));
+
 const ENTEROS = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 0 });
 const CON_CENTAVOS = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 

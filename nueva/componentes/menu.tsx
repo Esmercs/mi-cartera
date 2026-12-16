@@ -1,9 +1,10 @@
 "use client";
 
-import { CreditCard, ExternalLink, House, Menu as Mas, Plus, Users, type LucideIcon } from "lucide-react";
+import { CreditCard, House, Menu as Mas, Plus, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { APP_ANTERIOR } from "@/lib/app-anterior";
+
+const EN_MAS = ["/mas", "/movimientos", "/fijos", "/proyectos", "/analisis"];
 
 const CASILLA =
   "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-menu md:w-full md:flex-none md:flex-row md:justify-start md:gap-3 md:px-4 md:text-base";
@@ -30,7 +31,7 @@ export function Menu({ onRegistrar }: { onRegistrar: () => void }) {
     >
       <div className="mx-auto flex max-w-lg items-center px-1 py-1 md:flex-col md:gap-1 md:p-0">
         <Enlace href="/" nombre="Inicio" icono={House} aqui={ruta === "/"} />
-        <Enlace href="/nosotros" nombre="Nosotros" icono={Users} aqui={ruta === "/nosotros"} />
+        <Enlace href="/nosotros" nombre="Nosotros" icono={Users} aqui={ruta.startsWith("/nosotros")} />
         <div className="flex flex-1 justify-center md:order-first md:mb-4 md:w-full md:flex-none">
           <button
             type="button"
@@ -44,23 +45,8 @@ export function Menu({ onRegistrar }: { onRegistrar: () => void }) {
             </span>
           </button>
         </div>
-        <a
-          href={`${APP_ANTERIOR}/tarjetas`}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Tarjetas (app anterior)"
-          className={`${CASILLA} text-suave`}
-        >
-          <CreditCard aria-hidden className="size-6" strokeWidth={1.8} />
-          <span className="text-center leading-tight md:text-left">
-            Tarjetas
-            <span className="flex items-center gap-0.5 text-nota whitespace-nowrap md:text-menu">
-              app anterior
-              <ExternalLink aria-hidden className="size-2.5" />
-            </span>
-          </span>
-        </a>
-        <Enlace href="/mas" nombre="Más" icono={Mas} aqui={ruta === "/mas" || ruta === "/movimientos"} />
+        <Enlace href="/tarjetas" nombre="Tarjetas" icono={CreditCard} aqui={ruta.startsWith("/tarjetas")} />
+        <Enlace href="/mas" nombre="Más" icono={Mas} aqui={EN_MAS.some((r) => ruta.startsWith(r))} />
       </div>
     </nav>
   );

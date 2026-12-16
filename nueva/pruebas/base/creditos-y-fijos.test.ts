@@ -191,6 +191,26 @@ describe("gastos fijos", () => {
     await expect(guardar({ ...datosDe(f), intervalo: "c/21 dias" })).rejects.toThrow(/^NQ_COMBINACION$/);
   });
 
+  test("los de antes que caían en las dos quincenas o en una sola se leen como son", async () => {
+    await b.admin("update recurring_expenses set payment_day = 0 where id = $1", [ids.internet]);
+    await b.admin("update recurring_expenses set interval_type = 'quincenal' where id = $1", [ids.renta]);
+    expect(await fijo("Internet")).toMatchObject({ intervalo: "quincenal", dia_pago: 0 });
+    expect(await fijo("Renta")).toMatchObject({ intervalo: "mensual", dia_pago: 15 });
+    const antes = [await ver("lalo"), await ver("lalo", ENE30)].map((q) => q.pendientes);
+    for (const c of ["Internet", "Renta"]) await guardar(datosDe(await fijo(c)));
+    expect([await ver("lalo"), await ver("lalo", ENE30)].map((q) => q.pendientes)).toEqual(antes);
+  });
+
+  test("con una tarjeta de crédito que no lo cobra sola, se guarda igual", async () => {
+    await b.admin("update recurring_expenses set card_id = $1 where id = $2", [ids.bbva, ids.internet]);
+    const f = await fijo("Internet");
+    expect(f).toMatchObject({ medio: BBVA, fecha_cargo: null, dia_pago: 15 });
+    const antes = await b.foto();
+    await guardar(datosDe(f));
+    expect(await b.foto()).toEqual(antes);
+    await expect(guardar({ ...datosDe(await fijo("Renta")), medio: BBVA })).rejects.toThrow(/^NQ_FECHA$/);
+  });
+
   test("el que paga la otra persona no se cambia ni se quita; uno ajeno no existe", async () => {
     await expect(guardar(datosDe(await fijo("Gas")))).rejects.toThrow(/^NQ_LO_PAGA_OTRO$/);
     await expect(quitar({ que: "fijo", id: ids.gas })).rejects.toThrow(/^NQ_LO_PAGA_OTRO$/);

@@ -20,6 +20,25 @@ test.describe("con el escenario de cuentas", () => {
     await expect(linea(page, "Gas, lo paga Ale")).toContainText("−$324");
   });
 
+  test("en un celular angosto ninguna cantidad se parte en dos renglones", async ({ page, entrarComo, hacer }) => {
+    await hacer.registrar(registro({ concepto: "Despensa de la semana", monto: 1240 }));
+    await page.setViewportSize({ width: 320, height: 700 });
+    await entrarComo("ale");
+    await page.goto("/nosotros");
+    await expect(linea(page, "Despensa de la semana")).toContainText("−$297.60");
+    const renglones = await desglose(page)
+      .getByText(/^−\$/)
+      .evaluateAll((todas) =>
+        todas.map((e) => {
+          const texto = document.createRange();
+          texto.selectNodeContents(e);
+          return new Set([...texto.getClientRects()].map((r) => Math.round(r.top))).size;
+        }),
+      );
+    expect(renglones.length).toBeGreaterThan(1);
+    expect(renglones.every((n) => n === 1)).toBe(true);
+  });
+
   test("«Ya me pagó» deja «Están a mano»; Deshacer lo regresa", async ({ page, entrarComo, hacer }) => {
     await entrarComo("lalo");
     await page.goto("/nosotros");
@@ -103,4 +122,32 @@ test("otra cantidad en Luz: la parte de Ale se calcula sobre lo que costó", asy
   await entrarComo("lalo");
   await page.goto("/nosotros");
   await expect(linea(page, "Luz")).toContainText("$148.80");
+});
+
+test("una deuda de antes se corrige o se quita desde su línea; la de una compra lleva a su tarjeta", async ({
+  page,
+  entrarComo,
+  hacer,
+  b,
+}) => {
+  await b.admin(
+    `insert into inter_person_debts (creditor_id, debtor_id, concept, amount, due_date) values ($1, $2, 'Boletos', 500, '2026-12-15')`,
+    [b.ids.lalo, b.ids.ale],
+  );
+  await hacer.registrar(registro({ medio: BBVA, concepto: "Cortinas", monto: 1000 }));
+  await entrarComo("lalo");
+  await page.goto("/nosotros");
+  await page.getByRole("link", { name: "Boletos" }).click();
+  await page.getByLabel("¿Cuánto te debe?").fill("450");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(page).toHaveURL("/nosotros");
+  await expect(linea(page, "Boletos")).toContainText("$450");
+  await page.getByRole("link", { name: "Boletos" }).click();
+  await page.getByRole("button", { name: "Quitar esta deuda" }).click();
+  await expect(page).toHaveURL("/nosotros");
+  await expect(page.getByRole("link", { name: "Boletos" })).toHaveCount(0);
+  await aviso(page).getByRole("button", { name: "Deshacer" }).click();
+  await expect(linea(page, "Boletos")).toContainText("$450");
+  await page.getByRole("region", { name: "Para la próxima quincena" }).getByRole("link", { name: "Cortinas" }).click();
+  await expect(page).toHaveURL(`/tarjetas/${b.ids.bbva}`);
 });

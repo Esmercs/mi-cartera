@@ -14,6 +14,7 @@ const INTERVALOS: [Intervalo, string][] = [
   ["trimestral", "Cada tres meses"],
   ["anual", "Cada año"],
 ];
+const DE_ANTES: Partial<Record<Intervalo, string>> = { "c/15 dias": "Cada 15 días", "c/21 dias": "Cada 21 días" };
 
 interface Props {
   b: Borrador;
@@ -50,7 +51,8 @@ export function DetalleComo({ b, hoy, pareja, tarjeta, cambiar, errorDe }: Props
           etiqueta="¿Cada cuándo?"
           value={b.intervalo}
           onChange={(e) => cambiar({ intervalo: e.target.value as Intervalo })}
-          opciones={INTERVALOS}
+          // Los de antes que ya no se ofrecen siguen en la lista mientras sea el que tiene.
+          opciones={INTERVALOS.some(([i]) => i === b.intervalo) ? INTERVALOS : [...INTERVALOS, [b.intervalo, DE_ANTES[b.intervalo]!]]}
         />
         {tarjeta ? (
           fecha("fechaCargo", `¿Qué día lo cobra ${tarjeta}?`)

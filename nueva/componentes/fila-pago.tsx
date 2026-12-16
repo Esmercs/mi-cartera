@@ -37,7 +37,7 @@ export function FilaPago({ fila, periodo, pareja }: Props) {
             </p>
           )}
         </div>
-        <span className="text-lg">{pesos(fila.monto)}</span>
+        <span className="text-lg whitespace-nowrap">{pesos(fila.monto)}</span>
         <ChevronRight aria-hidden className={`mt-0.5 size-5 shrink-0 ${fila.tarjeta ? "text-suave" : "invisible"}`} />
       </div>
       {abierta && (

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { confirmarAccion } from "@/app/acciones";
 import type { Confirmacion, Cuenta } from "@/lib/datos/tipos";
@@ -19,6 +20,17 @@ function useConfirmar(datos: Confirmacion) {
       if (!r.ok) alFallar?.();
     });
   return { confirmar, ocupado };
+}
+
+/** Lo que me deben por algo que registré se puede corregir: el nombre lleva allá. */
+export function NombreDeCuenta({ c, pareja }: { c: Cuenta; pareja: string }) {
+  const nombre = nombreDeCuenta(c, pareja);
+  if (c.tipo !== "deuda" || c.acreedor !== "yo" || c.estado === "saldada") return <span>{nombre}</span>;
+  return (
+    <Link href={`/nosotros/deuda/${c.id}`} className="-my-2.5 py-2.5 underline decoration-campo decoration-1 underline-offset-4">
+      {nombre}
+    </Link>
+  );
 }
 
 /** Salda todo lo de la quincena, en las dos direcciones. */
@@ -51,8 +63,8 @@ export function LineaDeCuenta({ c, periodo, pareja }: { c: Cuenta; periodo: stri
         <span className="-ml-2 size-12 shrink-0" />
       )}
       <p className={`ml-1 flex flex-1 justify-between gap-3 py-3 text-lg ${marcado ? "text-suave" : ""}`}>
-        <span>{nombreDeCuenta(c, pareja)}</span>
-        <span>{pesos(mia ? c.monto : -c.monto)}</span>
+        <NombreDeCuenta c={c} pareja={pareja} />
+        <span className="whitespace-nowrap">{pesos(mia ? c.monto : -c.monto)}</span>
       </p>
     </li>
   );

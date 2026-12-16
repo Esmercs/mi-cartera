@@ -1,7 +1,7 @@
 const SIN_CONEXION = "No hay conexión. No se guardó; lo que escribiste sigue aquí.";
 const GENERAL = "No se guardó. Vuelve a intentar en unos minutos.";
 
-// Los que lanza la base (supabase/migrations/034_app_nueva.sql).
+// Los que lanza la base (supabase/migrations/034 y 035).
 const MENSAJES: Record<string, string> = {
   NQ_YA_PAGADO: "Eso ya estaba pagado. Actualicé la lista.",
   NQ_CAMBIO: "Las cuentas cambiaron mientras las veías. Revísalas y vuelve a intentar.",
@@ -14,6 +14,11 @@ const MENSAJES: Record<string, string> = {
   NQ_FECHA: "Revisa la fecha.",
   NQ_COMBINACION: "Esa combinación no se puede guardar. Revisa lo que elegiste.",
   NQ_NO_EXISTE: "Eso ya no está. Actualicé la lista.",
+  NQ_CON_PAGOS: "Ya tiene pagos, así que el total no se puede cambiar.",
+  NQ_CON_ABONOS: "La otra persona ya abonó aquí. Primero tiene que quitar sus abonos.",
+  NQ_LO_PAGA_OTRO: "Solo quien lo paga lo puede cambiar.",
+  NQ_TASA: "Revisa la tasa.",
+  NQ_ULTIMOS: "Los últimos números de la tarjeta son 4.",
   NQ_SIN_ACCESO: "Tu cuenta todavía no tiene acceso.",
 };
 

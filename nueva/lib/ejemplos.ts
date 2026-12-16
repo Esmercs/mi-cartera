@@ -1,6 +1,6 @@
 // Datos inventados para las pruebas de cálculo. Es el escenario de cuentas del plan:
 // hoy 16 de diciembre, como Lalo, con un súper de $850 en efectivo entre los dos.
-import type { Cuenta, Opciones, Pagado, Pendiente, Quincena } from "./datos/tipos";
+import type { Credito, Cuenta, DatosAnalisis, Fijo, Opciones, Pagado, Pendiente, Quincena } from "./datos/tipos";
 
 let n = 0;
 export const pendiente = (p: Partial<Pendiente> = {}): Pendiente => {
@@ -82,4 +82,48 @@ export const opciones = (o: Partial<Opciones> = {}): Opciones => ({
   conceptos: [],
   diversion: { presupuesto: 4000, gastado: 2250 },
   ...o,
+});
+
+export const fijo = (f: Partial<Fijo> = {}): Fijo => ({
+  id: `f${++n}`,
+  concepto: "Algo",
+  monto: f.mi_parte ?? 100,
+  mi_parte: f.monto ?? 100,
+  categoria: "otros",
+  de: "mio",
+  paga: "cada_quien",
+  intervalo: "mensual",
+  dia_pago: 15,
+  proxima_fecha: null,
+  medio: { tipo: "efectivo", card_id: null },
+  tarjeta: null,
+  fecha_cargo: null,
+  editable: true,
+  ...f,
+});
+
+export const credito = (c: Partial<Credito> = {}): Credito => ({
+  id: `k${++n}`,
+  nombre: "Crédito",
+  saldo: 10000,
+  mi_saldo: 10000,
+  tasa: 0,
+  cuota: 1000,
+  mi_cuota: 1000,
+  dia_pago: 15,
+  de: "mio",
+  paga: "cada_quien",
+  ...c,
+});
+
+export const datosAnalisis = (d: Partial<DatosAnalisis> = {}): DatosAnalisis => ({
+  hoy: "2026-12-16",
+  ingreso: 40000,
+  compras: [],
+  diversion: 0,
+  ahorro: 0,
+  fijos: [],
+  creditos: [],
+  por_mes: [],
+  ...d,
 });

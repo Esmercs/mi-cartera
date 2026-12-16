@@ -1,13 +1,14 @@
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LineaDeCuenta, YaMePago } from "@/componentes/cuenta";
+import { LineaDeCuenta, NombreDeCuenta, YaMePago } from "@/componentes/cuenta";
+import { Detalles } from "@/componentes/detalles";
 import { Diversion } from "@/componentes/diversion";
 import { enQuincena, SelectorQuincena } from "@/componentes/selector-quincena";
 import { leerQuincena } from "@/lib/datos/leer";
 import type { Cuenta } from "@/lib/datos/tipos";
 import { pesos } from "@/lib/dinero";
-import { fraseNeto, nombreDeCuenta, resumenNosotros } from "@/lib/nosotros";
+import { fraseNeto, resumenNosotros } from "@/lib/nosotros";
 
 export const metadata: Metadata = { title: "Nosotros" };
 
@@ -16,8 +17,8 @@ function Lista({ cuentas, pareja }: { cuentas: Cuenta[]; pareja: string }) {
     <ul className="divide-y divide-linea">
       {cuentas.map((c) => (
         <li key={`${c.tipo}-${c.id}`} className="flex justify-between gap-3 py-3">
-          <span>{nombreDeCuenta(c, pareja)}</span>
-          <span>{pesos(c.acreedor === "yo" ? c.monto : -c.monto)}</span>
+          <NombreDeCuenta c={c} pareja={pareja} />
+          <span className="whitespace-nowrap">{pesos(c.acreedor === "yo" ? c.monto : -c.monto)}</span>
         </li>
       ))}
     </ul>
@@ -84,16 +85,12 @@ export default async function Nosotros({ searchParams }: PageProps<"/nosotros">)
       )}
 
       {saldadas.length > 0 && (
-        <details className="group mt-8 border-t border-linea">
-          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 text-lg font-semibold [&::-webkit-details-marker]:hidden">
-            Ya saldado
-            <ChevronDown aria-hidden className="size-5 text-suave transition-transform group-open:rotate-180" />
-          </summary>
+        <Detalles titulo="Ya saldado">
           <Lista cuentas={saldadas} pareja={pareja} />
           <Link href="/movimientos" className="flex min-h-12 items-center font-medium text-acento underline underline-offset-4">
             Deshacer desde Movimientos
           </Link>
-        </details>
+        </Detalles>
       )}
 
       <Diversion q={q} />

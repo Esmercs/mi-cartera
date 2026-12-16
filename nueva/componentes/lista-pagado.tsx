@@ -14,7 +14,7 @@ export function ListaPagado({ pagado, pareja }: { pagado: Pagado[]; pareja: stri
     <details className="group mt-8 border-t border-linea">
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 text-lg [&::-webkit-details-marker]:hidden">
         <span className="flex-1 font-semibold">Pagado</span>
-        <span>{pesos(suma(pagado.map((p) => p.mi_parte)))}</span>
+        <span className="whitespace-nowrap">{pesos(suma(pagado.map((p) => p.mi_parte)))}</span>
         <ChevronDown aria-hidden className="size-5 text-suave transition-transform group-open:rotate-180" />
       </summary>
       <p className="text-suave">Aquí se cuenta solo tu parte.</p>
@@ -27,7 +27,12 @@ export function ListaPagado({ pagado, pareja }: { pagado: Pagado[]; pareja: stri
                 {dia(p.fecha)}
                 {p.tarjeta && p.tarjeta !== p.concepto && `, con ${p.tarjeta}`}
               </p>
-              {p.origen === "anterior" && <p className="text-suave">Se registró en la app anterior</p>}
+              {p.origen === "antes" && <p className="text-suave">Es de antes y no se puede deshacer</p>}
+              {p.origen === "proyecto" && (
+                <Link href="/proyectos" className="flex min-h-11 items-center font-medium text-acento underline underline-offset-4">
+                  Ver en Proyectos
+                </Link>
+              )}
               {p.origen === "otro" && <p className="text-suave">Lo confirmó {pareja}</p>}
               {p.op && (
                 <button

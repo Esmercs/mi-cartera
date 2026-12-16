@@ -1,11 +1,13 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { corregirAccion, registrarAccion } from "@/app/acciones";
-import { CATEGORIAS, type Categoria, type Opciones, type Registro } from "@/lib/datos/tipos";
+import { corregirAccion, guardarFijoAccion, registrarAccion } from "@/app/acciones";
+import { NOMBRES } from "@/lib/categorias";
+import { CATEGORIAS, type Categoria, type Fijo, type Opciones, type Registro } from "@/lib/datos/tipos";
 import { pesos } from "@/lib/dinero";
 import {
   borradorDe,
+  borradorDeFijo,
   borradorNuevo,
   categoriaSugerida,
   comosPosibles,
@@ -19,24 +21,12 @@ import {
 } from "@/lib/registro";
 import { useAviso } from "../aviso";
 import { Boton, Campo, Lista } from "../controles";
+import { BotonQuitar } from "../formulario";
 import { Hoja } from "../hoja";
 import { useAccion } from "../usar-accion";
 import { DetalleComo } from "./detalle-como";
 import { Fichas } from "./opciones";
 
-const NOMBRES: Record<Categoria, string> = {
-  vivienda: "Vivienda",
-  servicios: "Servicios",
-  alimentacion: "Alimentación",
-  transporte: "Transporte",
-  suscripciones: "Suscripciones",
-  salud: "Salud",
-  mascotas: "Mascotas",
-  ropa: "Ropa",
-  hogar: "Hogar",
-  diversion: "Diversión",
-  otros: "Otros",
-};
 const COMOS: Record<Registro["como"], string> = {
   una_vez: "Una vez",
   a_meses: "A meses",
@@ -70,21 +60,36 @@ interface Props {
   inicial?: Registro;
   /** El movimiento que se corrige. */
   corrige?: string;
+  /** El gasto fijo que se cambia. */
+  fijo?: Fijo;
+  /** Empieza en "Se repite". */
+  seRepite?: boolean;
   onCerrar: () => void;
 }
 
-export function HojaRegistro({ opciones: o, inicial, corrige, onCerrar }: Props) {
+export function HojaRegistro({ opciones: o, inicial, corrige, fijo, seRepite, onCerrar }: Props) {
   const avisar = useAviso();
   const form = useRef<HTMLFormElement>(null);
   const idMonto = useId();
   const [guardado, setBorrador] = useState<Borrador>(() =>
-    normalizar(inicial ? borradorDe(inicial, o.hoy) : borradorNuevo(recordado(o), o.hoy), o),
+    normalizar(
+      fijo
+        ? borradorDeFijo(fijo, o.hoy)
+        : inicial
+          ? borradorDe(inicial, o.hoy)
+          : { ...borradorNuevo(recordado(o), o.hoy), ...(seRepite && { como: "se_repite" as const }) },
+      o,
+    ),
   );
   // Si la app se quedó abierta desde ayer, lo nuevo es de hoy.
   const b = corrige ? guardado : { ...guardado, fecha: o.hoy };
   const [falta, setFalta] = useState<{ campo: keyof Borrador; mensaje: string } | null>(null);
   const { correr, ocupado, error } = useAccion((op, datos: Registro) =>
-    corrige ? corregirAccion(corrige, op, datos) : registrarAccion(op, datos),
+    fijo
+      ? guardarFijoAccion(op, { ...datos, id: fijo.id })
+      : corrige
+        ? corregirAccion(corrige, op, datos)
+        : registrarAccion(op, datos),
   );
 
   const categoria = b.categoria ?? categoriaSugerida(b.concepto, o.conceptos);
@@ -102,10 +107,10 @@ export function HojaRegistro({ opciones: o, inicial, corrige, onCerrar }: Props)
     .slice(0, 4);
 
   // La frase no depende del concepto; así aparece desde que hay monto.
-  const listo = validar({ ...b, categoria, concepto: b.concepto || "x" }, o.hoy);
+  const listo = validar({ ...b, categoria, concepto: b.concepto || "x" }, o.hoy, fijo);
 
   function guardar() {
-    const r = validar({ ...b, categoria }, o.hoy);
+    const r = validar({ ...b, categoria }, o.hoy, fijo);
     if ("campo" in r) {
       setFalta(r);
       form.current?.querySelector<HTMLElement>(`[data-campo="${r.campo}"]`)?.focus();
@@ -113,6 +118,10 @@ export function HojaRegistro({ opciones: o, inicial, corrige, onCerrar }: Props)
     }
     correr(r.registro, (respuesta) => {
       if (!respuesta.ok) return;
+      if (fijo) {
+        avisar({ texto: respuesta.resumen, deshacer: respuesta.op });
+        return onCerrar();
+      }
       if (!corrige) recordar(o, b);
       const que = `${r.registro.concepto}, ${pesos(r.registro.monto)}`;
       avisar(corrige ? { texto: `Corregido: ${que}` } : { texto: `Guardado: ${que}`, deshacer: respuesta.op });
@@ -121,7 +130,7 @@ export function HojaRegistro({ opciones: o, inicial, corrige, onCerrar }: Props)
   }
 
   return (
-    <Hoja titulo={corrige ? "Corregir" : "Registrar un gasto"} onCerrar={onCerrar} completa>
+    <Hoja titulo={fijo ? `Cambiar ${fijo.concepto}` : corrige ? "Corregir" : "Registrar un gasto"} onCerrar={onCerrar} completa>
       <form
         ref={form}
         noValidate
@@ -141,7 +150,7 @@ export function HojaRegistro({ opciones: o, inicial, corrige, onCerrar }: Props)
             </span>
             <input
               id={idMonto}
-              data-foco
+              data-foco={fijo ? undefined : true}
               data-campo="monto"
               inputMode="decimal"
               autoComplete="off"
@@ -215,18 +224,24 @@ export function HojaRegistro({ opciones: o, inicial, corrige, onCerrar }: Props)
           opciones={[
             ["dos", "De los dos"],
             ["mio", "Mío"],
-            ["otro", `De ${o.pareja.nombre}`],
-            ["diversion", "Diversión"],
+            ...(fijo
+              ? []
+              : ([
+                  ["otro", `De ${o.pareja.nombre}`],
+                  ["diversion", "Diversión"],
+                ] as [Borrador["de"], string][])),
           ]}
           onElegir={(de) => cambiar({ de })}
         />
-        <Fichas
-          titulo="¿Cómo?"
-          valor={b.como}
-          opciones={comosPosibles(b).map((c) => [c, COMOS[c]])}
-          // Cada forma tiene sus fechas; la de una no sirve para otra.
-          onElegir={(como) => cambiar({ como, fechaPago: "" })}
-        />
+        {!fijo && (
+          <Fichas
+            titulo="¿Cómo?"
+            valor={b.como}
+            opciones={comosPosibles(b).map((c) => [c, COMOS[c]])}
+            // Cada forma tiene sus fechas; la de una no sirve para otra.
+            onElegir={(como) => cambiar({ como, fechaPago: "" })}
+          />
+        )}
         <DetalleComo
           key={b.como}
           b={b}
@@ -236,6 +251,11 @@ export function HojaRegistro({ opciones: o, inicial, corrige, onCerrar }: Props)
           cambiar={cambiar}
           errorDe={errorDe}
         />
+        {fijo && (
+          <BotonQuitar quitar={{ que: "fijo", id: fijo.id }} onListo={onCerrar} className="w-fit">
+            Quitar este gasto
+          </BotonQuitar>
+        )}
 
         <div className="sticky bottom-0 -mx-5 flex flex-col gap-3 border-t border-linea bg-fondo px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
           <p aria-live="polite" className="min-h-12">

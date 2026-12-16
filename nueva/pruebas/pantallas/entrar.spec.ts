@@ -2,7 +2,7 @@ import { expect, test } from "./servidor";
 
 test("sin sesión manda a /entrar", async ({ page, b }) => {
   expect(b.url).toContain("nq_pantallas");
-  for (const ruta of ["/", "/nosotros", "/mas"]) {
+  for (const ruta of ["/", "/nosotros", "/mas", "/tarjetas", "/fijos", "/proyectos", "/analisis", "/comprobante/x"]) {
     await page.goto(ruta);
     await expect(page).toHaveURL("/entrar");
   }
@@ -23,11 +23,10 @@ test("el menú se ve completo y se puede tocar", async ({ page, b, entrarComo })
   await entrarComo("lalo");
   await page.goto("/");
   const menu = page.getByRole("navigation", { name: "Menú" });
-  for (const nombre of ["Inicio", "Nosotros", "Tarjetas (app anterior)", "Más"]) {
+  for (const nombre of ["Inicio", "Nosotros", "Tarjetas", "Más"]) {
     await expect(menu.getByRole("link", { name: nombre })).toBeInViewport({ ratio: 1 });
   }
   await expect(menu.getByRole("link", { name: "Inicio" })).toHaveAttribute("aria-current", "page");
-  await expect(menu.getByRole("link", { name: "Tarjetas (app anterior)" })).toHaveAttribute("target", "_blank");
   await expect(menu.getByRole("button", { name: "Registrar un gasto" })).toBeInViewport({ ratio: 1 });
 
   for (const x of await menu.getByRole("link").or(menu.getByRole("button")).all()) {
