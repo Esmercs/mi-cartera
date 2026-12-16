@@ -1,4 +1,5 @@
 'use client'
+import { createPortal } from 'react-dom'
 import { Loader2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -35,7 +36,9 @@ export default function ConfirmDialog({
 }: ConfirmDialogProps) {
   if (!open) return null
 
-  return (
+  // Va directo en el body: dentro de una fila atenuada (opacity-60) el diálogo
+  // heredaría la transparencia.
+  return createPortal(
     <div
       className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4"
       onClick={() => !loading && onCancel()}
@@ -66,6 +69,7 @@ export default function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

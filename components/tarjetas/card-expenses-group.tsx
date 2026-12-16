@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { formatMXN } from '@/lib/utils/currency'
 import { formatMXDate, paydayForPeriodEnd } from '@/lib/utils/date-utils'
 import PayInstallmentButton from './pay-installment-button'
+import UndoInstallmentButton from './undo-installment-button'
 import DeleteExpenseButton from './delete-expense-button'
 import EditExpenseButton from './edit-expense-button'
 import MarkDebtPaidButton from '@/components/shared/mark-debt-paid-button'
@@ -27,6 +28,7 @@ export interface ExpenseRow {
   interPersonDebtId: string | null
   hasPaidInstallments: boolean
   nextInstallment: { id: string; amount: number; due: string | null } | null
+  lastPaid: { id: string; number: number; amount: number } | null   // la que se puede deshacer
 }
 
 export interface ReceivableRow {
@@ -134,6 +136,15 @@ export default function CardExpensesGroup({
                       <span className={e.overdue ? 'text-red-500 font-semibold' : ''}>
                         {e.overdue ? '⚠ ' : ''}Pago: {formatMXDate(paydayForPeriodEnd(e.nextInstallment.due))}
                       </span>
+                    )}
+                    {e.mine && e.lastPaid && (
+                      <UndoInstallmentButton
+                        installmentId={e.lastPaid.id}
+                        concept={e.concept}
+                        amount={e.lastPaid.amount}
+                        cuota={e.months > 1 ? { number: e.lastPaid.number, months: e.months } : null}
+                        isDomiciliado={e.isDomiciliado}
+                      />
                     )}
                   </p>
                 </div>

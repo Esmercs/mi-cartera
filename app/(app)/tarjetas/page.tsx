@@ -13,7 +13,9 @@ import AdjustBalanceForm from '@/components/tarjetas/adjust-balance-form'
 import CardExpensesGroup, { type ExpenseRow } from '@/components/tarjetas/card-expenses-group'
 import { materializeCardCharges } from '@/lib/utils/materialize-charges'
 import { accrueCreditInterest } from '@/lib/utils/accrue-credit-interest'
+import { lastPaidInstallment } from '@/lib/utils/pay-installment'
 import PayInstallmentButton from '@/components/tarjetas/pay-installment-button'
+import UndoInstallmentButton from '@/components/tarjetas/undo-installment-button'
 import CreditsSection from '@/components/tarjetas/credits-section'
 
 export default async function TarjetasPage() {
@@ -97,6 +99,7 @@ export default async function TarjetasPage() {
     const remaining = Math.round(unpaid.reduce((s, i) => s + i.amount, 0) * 100) / 100
     const paidInsts = insts.filter(i => i.is_paid)
     const next = e.expense_type === 'compra' ? (unpaid[0] ?? null) : null
+    const lastPaid = e.expense_type === 'compra' ? lastPaidInstallment(insts) : null
     return {
       id: e.id,
       concept: e.concept,
@@ -115,6 +118,7 @@ export default async function TarjetasPage() {
       interPersonDebtId: e.inter_person_debt_id,
       hasPaidInstallments: paidInsts.length > 0,
       nextInstallment: next ? { id: next.id, amount: next.amount, due: next.due_period_date } : null,
+      lastPaid: lastPaid ? { id: lastPaid.id, number: lastPaid.number, amount: lastPaid.amount } : null,
       cardId: e.card_id,
       cardName: e.cards?.name ?? 'Sin tarjeta',
       purchaseDate: e.purchase_date,
@@ -347,16 +351,26 @@ export default async function TarjetasPage() {
           <summary className="text-sm font-semibold text-gray-500 cursor-pointer">
             Historial · {history.length} gasto{history.length !== 1 ? 's' : ''} liquidado{history.length !== 1 ? 's' : ''}
           </summary>
-          <div className="mt-2 space-y-1 opacity-60">
+          <div className="mt-2 space-y-1">
             {history.map(r => (
               <div key={r.id} className="flex items-center justify-between py-1.5 border-b last:border-0 gap-2 text-sm">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 opacity-60">
                   <span className="text-gray-600 line-through">{r.concept}</span>
                   <span className="text-gray-400 text-xs ml-2">
                     {r.cardName}{r.months > 1 ? ` · ${r.months} meses` : ''} · {formatMXDate(r.purchaseDate)}
                   </span>
                 </div>
-                <span className="text-gray-400 shrink-0">{formatMXN(r.totalAmount)}</span>
+                {/* Pagar la última cuota manda el gasto aquí: sin esto no habría dónde deshacerla */}
+                {r.mine && r.lastPaid && (
+                  <UndoInstallmentButton
+                    installmentId={r.lastPaid.id}
+                    concept={r.concept}
+                    amount={r.lastPaid.amount}
+                    cuota={r.months > 1 ? { number: r.lastPaid.number, months: r.months } : null}
+                    isDomiciliado={r.isDomiciliado}
+                  />
+                )}
+                <span className="text-gray-400 shrink-0 opacity-60">{formatMXN(r.totalAmount)}</span>
               </div>
             ))}
           </div>
