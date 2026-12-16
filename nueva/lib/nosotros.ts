@@ -27,3 +27,10 @@ export function fraseNeto(neto: number, pareja: string): string {
   if (neto === 0) return "Están a mano";
   return neto > 0 ? `${pareja} te debe ${pesos(neto)}` : `Le debes ${pesos(-neto)} a ${pareja}`;
 }
+
+/** "Renta", o "Renta, lo paga Ale" si la otra persona pone el dinero. */
+export function nombreDeCuenta({ tipo, concepto, acreedor }: Pick<Cuenta, "tipo" | "concepto" | "acreedor">, pareja: string) {
+  if (acreedor === "yo") return concepto;
+  // Lo que se repite se debe desde que toca, aunque la otra persona todavía no lo haya pagado.
+  return `${concepto}, lo ${tipo === "deuda" ? "pagó" : "paga"} ${pareja}`;
+}

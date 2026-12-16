@@ -52,9 +52,9 @@ export function Menu({ onRegistrar }: { onRegistrar: () => void }) {
           className={`${CASILLA} text-suave`}
         >
           <CreditCard aria-hidden className="size-6" strokeWidth={1.8} />
-          <span className="text-center leading-tight">
+          <span className="text-center leading-tight md:text-left">
             Tarjetas
-            <span className="flex items-center gap-0.5 text-nota">
+            <span className="flex items-center gap-0.5 text-nota whitespace-nowrap md:text-menu">
               app anterior
               <ExternalLink aria-hidden className="size-2.5" />
             </span>

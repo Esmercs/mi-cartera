@@ -40,3 +40,11 @@ export async function corregirAccion(viejo: string, op: string, datos: Registro)
 export async function deshacerAccion(op: string) {
   return hacer("deshacer", { p_op: op });
 }
+
+// Estas dos dejan un valor fijo: repetirlas no cambia nada, así que no llevan identificador.
+export async function guardarIngresoAccion(mensual: number) {
+  return hacer("guardar_ingreso", { p_mensual: mensual });
+}
+export async function cambiarPresupuestoAccion(monto: number) {
+  return hacer("cambiar_presupuesto", { p_monto: monto });
+}

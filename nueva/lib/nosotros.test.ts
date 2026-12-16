@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { cuenta, quincena } from "./ejemplos";
-import { fraseNeto, resumenNosotros } from "./nosotros";
+import { fraseNeto, nombreDeCuenta, resumenNosotros } from "./nosotros";
 
 test("el neto y su desglose: lo que me deben primero, de mayor a menor", () => {
   const r = resumenNosotros(quincena());
@@ -27,3 +27,12 @@ test.each([
   [-250.5, "Le debes $250.50 a Ale"],
   [0, "Están a mano"],
 ])("un neto de %s se lee «%s»", (neto, texto) => expect(fraseNeto(neto, "Ale")).toBe(texto));
+
+test.each([
+  ["fijo", "yo", "Gas"],
+  ["fijo", "otro", "Gas, lo paga Ale"],
+  ["credito", "otro", "Gas, lo paga Ale"],
+  ["deuda", "otro", "Gas, lo pagó Ale"],
+] as const)("una cuenta de tipo %s que le toca a %s se lee «%s»", (tipo, acreedor, texto) =>
+  expect(nombreDeCuenta(cuenta({ tipo, acreedor, concepto: "Gas" }), "Ale")).toBe(texto),
+);
